@@ -104,9 +104,8 @@ function parseCommand_(text) {
   // "ยอด <ทีม/ชื่อเซลส์>" — ถ้าหาไม่เจอบอทจะเงียบ (กันตอบแชทปกติ)
   if (cmd === 'sales' && args.length > 6) return null;
   if (cmd === 'registerupload' && args.length && args.join('') !== 'ยืนยัน') return null;
-  if ((cmd === 'morningoff' || cmd === 'morningon') && (args.length > 1 || (args.length && !/^\d{1,2}$/.test(args[0])))) return null;
+  if ((cmd === 'morningoff' || cmd === 'morningon' || cmd === 'setmain') && args.length > 8) return null;
   if (cmd === 'monthclose' && args.length > 3) return null;
-  if (cmd === 'setmain' && (args.length > 1 || (args.length && !/^\d{1,2}$/.test(args[0])))) return null;
   if ((cmd === 'holidays' || cmd === 'delholiday') && !args.every(function (a) { return /^[\d\/,]+$/.test(a); })) return null;
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if ((cmd === 'birthday' || cmd === 'sendbirthday' || cmd === 'sendsales') && args.length > 1) return null;
