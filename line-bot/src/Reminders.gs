@@ -80,8 +80,7 @@ function parseClock_(v) {
 
 /** ส่งแจ้งเตือนที่ถึงเวลา (ภายใน 1 ชม. หลังเวลาที่ตั้ง และยังไม่ส่งวันนี้) */
 function runReminders_(now) {
-  const groupId = prop_('GROUP_ID', '');
-  const sh = groupId ? spreadsheet_().getSheetByName(REMINDER_SHEET) : null;
+  const sh = morningTargets_().length ? spreadsheet_().getSheetByName(REMINDER_SHEET) : null;
   if (!sh) return 0;
   const today = startOfDay_(now);
   const todayKey = 'ส่งแล้ว ' + fmtDate_(today) + ' ' + (today.getFullYear() + 543);
@@ -110,9 +109,12 @@ function runReminders_(now) {
     due.push(text);
   }
   if (due.length) {
-    const res = linePush_(groupId, due.map(reminderMessage_));
-    // ถ้า LINE ไม่รับแบบแท็กทุกคน ส่งเป็นข้อความธรรมดาแทน
-    if (res && res.code >= 300 && due.some(function (t) { return /@all\b/i.test(t); })) linePush_(groupId, due);
+    // ส่งทุกกลุ่มเหมือนข้อความเช้า (กลุ่มหลักก่อน)
+    const r = pushToGroups_(due.map(reminderMessage_), now, false);
+    // ถ้า LINE ไม่รับแบบแท็กทุกคน ส่งเป็นข้อความธรรมดาแทน (ยกเว้นโควตาหมด)
+    if (r.failed.length && !r.quota && due.some(function (t) { return /@all\b/i.test(t); })) {
+      r.failed.forEach(function (id) { linePush_(id, due); });
+    }
   }
   return due.length;
 }
