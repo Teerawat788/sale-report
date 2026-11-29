@@ -206,7 +206,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'formlinks', 'sendformlinks', 'visithelp', 'sendvisithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -264,7 +264,9 @@ function parseCommand_(text) {
   if (cmd === 'monthclose' && args.length > 3) return null;
   if ((cmd === 'holidays' || cmd === 'delholiday') && !args.every(function (a) { return /^[\d\/,]+$/.test(a); })) return null;
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
-  if ((cmd === 'birthday' || cmd === 'sendbirthday' || cmd === 'sendsales') && args.length > 1) return null;
+  if (cmd === 'birthday' && args.length > 1) return null;
+  // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
+  if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp') && args.length > 8) return null;
   if (cmd === 'importsales' && (args.length > 1 || (args.length && !/^\d{1,2}[\/-]\d{1,2}([\/-]\d{2,4})?$/.test(args[0])))) return null;
   if ((cmd === 'done' || cmd === 'deltask' || cmd === 'weeklydone' || cmd === 'delweekly') &&
       !(args.length && args.every(function (a) { return /^#?\d+$/.test(a); }))) return null;
@@ -4848,11 +4850,51 @@ function findGroupArg_(argText) {
   if (!key) return { error: '' };
   const named = list.map(function (g, i) { return { g: g, n: i + 1, name: normGroupName_(groupLabel_(g.id)) }; });
   let hits = named.filter(function (x) { return x.name === key; });
-  if (!hits.length) hits = named.filter(function (x) { return x.name.indexOf(key) >= 0; });
+  if (!hits.length && Array.from(key).length >= 3) hits = named.filter(function (x) { return x.name.indexOf(key) >= 0; });
   if (hits.length === 1) return { g: hits[0].g, n: hits[0].n };
   if (!hits.length) return { error: 'ไม่พบกลุ่มชื่อ "' + q + '" ค่ะ\nพิมพ์ "กลุ่ม" ดูรายชื่อ — ถ้าไม่มีในรายการ ให้พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนนะคะ' };
   return { error: 'มีหลายกลุ่มที่ชื่อมีคำว่า "' + q + '" ค่ะ ระบุเลขแทนนะคะ\n' +
     hits.map(function (x) { return x.n + '. ' + groupLabel_(x.g.id); }).join('\n') };
+}
+
+function groupNotFoundText_(q) {
+  return 'ไม่พบกลุ่มชื่อ "' + q + '" ค่ะ\nพิมพ์ "กลุ่ม" ดูรายชื่อ — ถ้าไม่มีในรายการ ให้พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนนะคะ';
+}
+
+/**
+ * "ส่งยอด F5 ตัวตึงด้ามขวาน" → แยกชื่อกลุ่มที่ท้ายคำสั่ง: { rest: 'F5', group }
+ * หาจากท้ายข้อความ (ยาวสุดก่อน) · "กลุ่ม 3" = เลขในรายการ · isOwnArg = คำที่เป็นของคำสั่งเอง (เขต/เดือน) ไม่ใช่ชื่อกลุ่ม
+ * ไม่พบกลุ่ม → { rest: ทั้งหมด } · ชื่อซ้ำหลายกลุ่ม → { error }
+ */
+function splitGroupArg_(argText, isOwnArg) {
+  const tokens = String(argText || '').trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    let cand = tokens.slice(i).join(' ');
+    const no = cand.match(/^กลุ่ม\s*(\d{1,2})$/);
+    if (no) cand = no[1];
+    else if (/^\d+$/.test(cand) || (isOwnArg && isOwnArg(cand))) continue;
+    const f = findGroupArg_(cand);
+    if (f.g) return { rest: tokens.slice(0, i).join(' '), group: f.g };
+    if (f.error && /^มีหลายกลุ่ม/.test(f.error)) return { rest: tokens.slice(0, i).join(' '), error: f.error };
+  }
+  return { rest: tokens.join(' ') };
+}
+
+/** ส่งเข้ากลุ่มเดียวที่ห้องสั่งการระบุ — ส่งได้แม้กลุ่มนั้นปิดรับข้อความอัตโนมัติไว้ */
+function sendToGroup_(g, messages, what) {
+  if (g.control) return 'ส่งเข้าห้องสั่งการไม่ได้ค่ะ (ดูในห้องนี้ได้เลย เช่น พิมพ์ ยอดขาย)';
+  const label = /[A-Za-z0-9]$/.test(what) ? what + ' ' : what;
+  const name = groupLabel_(g.id);
+  const res = linePush_(g.id, messages);
+  if (res && res.code < 300) return '✅ ส่ง' + label + 'เข้ากลุ่ม "' + name + '" แล้วค่ะ';
+  if (res && res.code === 429) return '⚠️ ส่ง' + label + 'เข้า "' + name + '" ไม่สำเร็จค่ะ — โควตาข้อความ LINE เดือนนี้หมด';
+  return '⚠️ ส่ง' + label + 'เข้า "' + name + '" ไม่สำเร็จค่ะ — LINE ไม่รับ' +
+    (res && [400, 403, 404].indexOf(res.code) >= 0 ? ' (น้องขุนศึกอาจถูกเชิญออกจากกลุ่มนี้แล้ว)' : res ? ' (' + res.code + ')' : '');
+}
+
+/** ห้องสั่งการ: ใส่ชื่อกลุ่มต่อท้าย = ส่งกลุ่มเดียว · ไม่ใส่ = ทุกกลุ่ม */
+function sendOrBroadcast_(sp, messages, what) {
+  return sp.group ? sendToGroup_(sp.group, messages, what) : broadcast_(messages, what);
 }
 
 /**
@@ -4891,6 +4933,7 @@ function broadcast_(messages, what) {
   if (!all) { lines.push(''); lines.push('ℹ️ ตอนนี้ตั้งให้ส่งเฉพาะกลุ่มหลัก (LOCK_GROUPS / ALL_GROUPS)'); }
   lines.push('');
   lines.push('กลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
+  lines.push('ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
   return lines.join('\n');
 }
 
@@ -5615,14 +5658,21 @@ function runCommand_(p, ctx) {
 
     case 'sendformlinks': {
       if (!isControlRoom_(ctx.source)) return null;
+      const sp = splitGroupArg_(p.argText);
+      if (sp.error) return sp.error;
+      if (sp.rest) return groupNotFoundText_(sp.rest);
       const links = teamLinksMessage_(['report', 'result', 'fry']);
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
-      return broadcast_([links], 'ลิงก์ไฟล์ทีม');
+      return sendOrBroadcast_(sp, [links], 'ลิงก์ไฟล์ทีม');
     }
 
-    case 'sendvisithelp':
+    case 'sendvisithelp': {
       if (!isControlRoom_(ctx.source)) return null;
-      return broadcast_([VISIT_HELP_TEXT], 'วิธีบันทึกการเข้าพบลูกค้า');
+      const sp = splitGroupArg_(p.argText);
+      if (sp.error) return sp.error;
+      if (sp.rest) return groupNotFoundText_(sp.rest);
+      return sendOrBroadcast_(sp, [VISIT_HELP_TEXT], 'วิธีบันทึกการเข้าพบลูกค้า');
+    }
 
     case 'notvisited':
       return formatNotVisited_(p.argText, now);
@@ -5631,22 +5681,29 @@ function runCommand_(p, ctx) {
       if (!isControlRoom_(ctx.source)) return null; // ในกลุ่มอื่น "ส่งยอด" เป็นแชทปกติ
       const snap = getSalesSnapshot_();
       if (snap.source === 'none') return NO_SHEET_SALES_TEXT;
+      // "ส่งยอด" ทุกกลุ่ม · "ส่งยอด F4" · "ส่งยอด ตัวตึงด้ามขวาน" / "ส่งยอด F5 ตัวตึงด้ามขวาน" = กลุ่มเดียว
+      const isZone = function (t) { return !!findTeam_(snap, t) || /^(?:f|fish|เขต)\s*\d$/i.test(t); };
+      const sp = splitGroupArg_(p.argText, isZone);
+      if (sp.error) return sp.error;
       let msgs;
-      if (p.argText) {
-        const team = findTeam_(snap, p.argText);
-        if (!team) return 'ไม่พบเขต ' + p.argText + ' ค่ะ (ใช้ F1–F5)';
+      if (sp.rest) {
+        const team = findTeam_(snap, sp.rest);
+        if (!team) return isZone(sp.rest) || sp.group ? 'ไม่พบเขต ' + sp.rest + ' ค่ะ (ใช้ F1–F5)' : groupNotFoundText_(sp.rest);
         msgs = salesMessages_(snap, team);
       } else {
         msgs = salesMessages_(snap, null);
       }
-      return broadcast_(msgs, 'ยอด' + (p.argText ? ' ' + p.argText.toUpperCase() : ''));
+      return sendOrBroadcast_(sp, msgs, 'ยอด' + (sp.rest ? ' ' + sp.rest.toUpperCase() : ''));
     }
 
     case 'sendbirthday': {
       if (!isControlRoom_(ctx.source)) return null;
-      const bd = birthdayCommand_(p.argText, now);
+      const sp = splitGroupArg_(p.argText, function (t) { return !!parseMonthArg_(t, now); });
+      if (sp.error) return sp.error;
+      if (sp.rest && !parseMonthArg_(sp.rest, now)) return groupNotFoundText_(sp.rest);
+      const bd = birthdayCommand_(sp.rest, now);
       if (!bd) return null;
-      return broadcast_([].concat(bd), 'วันเกิดลูกค้า');
+      return sendOrBroadcast_(sp, [].concat(bd), 'วันเกิดลูกค้า');
     }
 
     case 'customer':
@@ -5895,12 +5952,13 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '👥 กลุ่มที่มีน้องขุนศึก',
   '• กลุ่ม — รายชื่อกลุ่ม · ใครได้ข้อความเช้า · โควตาข้อความ',
   '• ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใส่เลขหรือชื่อกลุ่ม)',
-  '  เช่น เปิดข้อความเช้า ด้ามขวาน',
+  '  เช่น เปิดข้อความเช้า <ชื่อกลุ่ม>',
   '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
   '• ประกาศ <ข้อความ> (ใส่ @All ได้)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
+  '• ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>',
   '',
   '🗓️ แผนงานประจำ',
   '• แผน — ดูแผน · แผน <รายการ> — ตั้งแผน',
