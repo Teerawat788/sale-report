@@ -324,14 +324,21 @@ function runCommand_(p, ctx) {
 
     case 'sendformlinks': {
       if (!isControlRoom_(ctx.source)) return null;
+      const sp = splitGroupArg_(p.argText);
+      if (sp.error) return sp.error;
+      if (sp.rest) return groupNotFoundText_(sp.rest);
       const links = teamLinksMessage_(['report', 'result', 'fry']);
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
-      return broadcast_([links], 'ลิงก์ไฟล์ทีม');
+      return sendOrBroadcast_(sp, [links], 'ลิงก์ไฟล์ทีม');
     }
 
-    case 'sendvisithelp':
+    case 'sendvisithelp': {
       if (!isControlRoom_(ctx.source)) return null;
-      return broadcast_([VISIT_HELP_TEXT], 'วิธีบันทึกการเข้าพบลูกค้า');
+      const sp = splitGroupArg_(p.argText);
+      if (sp.error) return sp.error;
+      if (sp.rest) return groupNotFoundText_(sp.rest);
+      return sendOrBroadcast_(sp, [VISIT_HELP_TEXT], 'วิธีบันทึกการเข้าพบลูกค้า');
+    }
 
     case 'notvisited':
       return formatNotVisited_(p.argText, now);
@@ -340,22 +347,29 @@ function runCommand_(p, ctx) {
       if (!isControlRoom_(ctx.source)) return null; // ในกลุ่มอื่น "ส่งยอด" เป็นแชทปกติ
       const snap = getSalesSnapshot_();
       if (snap.source === 'none') return NO_SHEET_SALES_TEXT;
+      // "ส่งยอด" ทุกกลุ่ม · "ส่งยอด F4" · "ส่งยอด ตัวตึงด้ามขวาน" / "ส่งยอด F5 ตัวตึงด้ามขวาน" = กลุ่มเดียว
+      const isZone = function (t) { return !!findTeam_(snap, t) || /^(?:f|fish|เขต)\s*\d$/i.test(t); };
+      const sp = splitGroupArg_(p.argText, isZone);
+      if (sp.error) return sp.error;
       let msgs;
-      if (p.argText) {
-        const team = findTeam_(snap, p.argText);
-        if (!team) return 'ไม่พบเขต ' + p.argText + ' ค่ะ (ใช้ F1–F5)';
+      if (sp.rest) {
+        const team = findTeam_(snap, sp.rest);
+        if (!team) return isZone(sp.rest) || sp.group ? 'ไม่พบเขต ' + sp.rest + ' ค่ะ (ใช้ F1–F5)' : groupNotFoundText_(sp.rest);
         msgs = salesMessages_(snap, team);
       } else {
         msgs = salesMessages_(snap, null);
       }
-      return broadcast_(msgs, 'ยอด' + (p.argText ? ' ' + p.argText.toUpperCase() : ''));
+      return sendOrBroadcast_(sp, msgs, 'ยอด' + (sp.rest ? ' ' + sp.rest.toUpperCase() : ''));
     }
 
     case 'sendbirthday': {
       if (!isControlRoom_(ctx.source)) return null;
-      const bd = birthdayCommand_(p.argText, now);
+      const sp = splitGroupArg_(p.argText, function (t) { return !!parseMonthArg_(t, now); });
+      if (sp.error) return sp.error;
+      if (sp.rest && !parseMonthArg_(sp.rest, now)) return groupNotFoundText_(sp.rest);
+      const bd = birthdayCommand_(sp.rest, now);
       if (!bd) return null;
-      return broadcast_([].concat(bd), 'วันเกิดลูกค้า');
+      return sendOrBroadcast_(sp, [].concat(bd), 'วันเกิดลูกค้า');
     }
 
     case 'customer':
@@ -604,12 +618,13 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '👥 กลุ่มที่มีน้องขุนศึก',
   '• กลุ่ม — รายชื่อกลุ่ม · ใครได้ข้อความเช้า · โควตาข้อความ',
   '• ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใส่เลขหรือชื่อกลุ่ม)',
-  '  เช่น เปิดข้อความเช้า ด้ามขวาน',
+  '  เช่น เปิดข้อความเช้า <ชื่อกลุ่ม>',
   '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
   '• ประกาศ <ข้อความ> (ใส่ @All ได้)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
+  '• ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>',
   '',
   '🗓️ แผนงานประจำ',
   '• แผน — ดูแผน · แผน <รายการ> — ตั้งแผน',

@@ -225,11 +225,51 @@ function findGroupArg_(argText) {
   if (!key) return { error: '' };
   const named = list.map(function (g, i) { return { g: g, n: i + 1, name: normGroupName_(groupLabel_(g.id)) }; });
   let hits = named.filter(function (x) { return x.name === key; });
-  if (!hits.length) hits = named.filter(function (x) { return x.name.indexOf(key) >= 0; });
+  if (!hits.length && Array.from(key).length >= 3) hits = named.filter(function (x) { return x.name.indexOf(key) >= 0; });
   if (hits.length === 1) return { g: hits[0].g, n: hits[0].n };
   if (!hits.length) return { error: 'ไม่พบกลุ่มชื่อ "' + q + '" ค่ะ\nพิมพ์ "กลุ่ม" ดูรายชื่อ — ถ้าไม่มีในรายการ ให้พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนนะคะ' };
   return { error: 'มีหลายกลุ่มที่ชื่อมีคำว่า "' + q + '" ค่ะ ระบุเลขแทนนะคะ\n' +
     hits.map(function (x) { return x.n + '. ' + groupLabel_(x.g.id); }).join('\n') };
+}
+
+function groupNotFoundText_(q) {
+  return 'ไม่พบกลุ่มชื่อ "' + q + '" ค่ะ\nพิมพ์ "กลุ่ม" ดูรายชื่อ — ถ้าไม่มีในรายการ ให้พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนนะคะ';
+}
+
+/**
+ * "ส่งยอด F5 ตัวตึงด้ามขวาน" → แยกชื่อกลุ่มที่ท้ายคำสั่ง: { rest: 'F5', group }
+ * หาจากท้ายข้อความ (ยาวสุดก่อน) · "กลุ่ม 3" = เลขในรายการ · isOwnArg = คำที่เป็นของคำสั่งเอง (เขต/เดือน) ไม่ใช่ชื่อกลุ่ม
+ * ไม่พบกลุ่ม → { rest: ทั้งหมด } · ชื่อซ้ำหลายกลุ่ม → { error }
+ */
+function splitGroupArg_(argText, isOwnArg) {
+  const tokens = String(argText || '').trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    let cand = tokens.slice(i).join(' ');
+    const no = cand.match(/^กลุ่ม\s*(\d{1,2})$/);
+    if (no) cand = no[1];
+    else if (/^\d+$/.test(cand) || (isOwnArg && isOwnArg(cand))) continue;
+    const f = findGroupArg_(cand);
+    if (f.g) return { rest: tokens.slice(0, i).join(' '), group: f.g };
+    if (f.error && /^มีหลายกลุ่ม/.test(f.error)) return { rest: tokens.slice(0, i).join(' '), error: f.error };
+  }
+  return { rest: tokens.join(' ') };
+}
+
+/** ส่งเข้ากลุ่มเดียวที่ห้องสั่งการระบุ — ส่งได้แม้กลุ่มนั้นปิดรับข้อความอัตโนมัติไว้ */
+function sendToGroup_(g, messages, what) {
+  if (g.control) return 'ส่งเข้าห้องสั่งการไม่ได้ค่ะ (ดูในห้องนี้ได้เลย เช่น พิมพ์ ยอดขาย)';
+  const label = /[A-Za-z0-9]$/.test(what) ? what + ' ' : what;
+  const name = groupLabel_(g.id);
+  const res = linePush_(g.id, messages);
+  if (res && res.code < 300) return '✅ ส่ง' + label + 'เข้ากลุ่ม "' + name + '" แล้วค่ะ';
+  if (res && res.code === 429) return '⚠️ ส่ง' + label + 'เข้า "' + name + '" ไม่สำเร็จค่ะ — โควตาข้อความ LINE เดือนนี้หมด';
+  return '⚠️ ส่ง' + label + 'เข้า "' + name + '" ไม่สำเร็จค่ะ — LINE ไม่รับ' +
+    (res && [400, 403, 404].indexOf(res.code) >= 0 ? ' (น้องขุนศึกอาจถูกเชิญออกจากกลุ่มนี้แล้ว)' : res ? ' (' + res.code + ')' : '');
+}
+
+/** ห้องสั่งการ: ใส่ชื่อกลุ่มต่อท้าย = ส่งกลุ่มเดียว · ไม่ใส่ = ทุกกลุ่ม */
+function sendOrBroadcast_(sp, messages, what) {
+  return sp.group ? sendToGroup_(sp.group, messages, what) : broadcast_(messages, what);
 }
 
 /**
@@ -268,6 +308,7 @@ function broadcast_(messages, what) {
   if (!all) { lines.push(''); lines.push('ℹ️ ตอนนี้ตั้งให้ส่งเฉพาะกลุ่มหลัก (LOCK_GROUPS / ALL_GROUPS)'); }
   lines.push('');
   lines.push('กลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
+  lines.push('ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
   return lines.join('\n');
 }
 

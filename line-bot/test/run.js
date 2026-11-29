@@ -830,7 +830,7 @@ test('ห้องสั่งการ: ประกาศ / ส่งยอด
   assert.strictEqual(bot.pushes().length, 0, 'ส่งไฟล์ในห้องสั่งการ ไม่ส่งไปกลุ่มหลักเอง');
 
   const r1 = bot.say('ประกาศ @All พรุ่งนี้ประชุม 9 โมงนะคะ\nห้องประชุมใหญ่', { groupId: 'Cmine' });
-  assert.strictEqual(r1, '✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ กลุ่มไม่มีชื่อ\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
+  assert.strictEqual(r1, '✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ กลุ่มไม่มีชื่อ\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่\nส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
   let p = bot.pushes()[0].body;
   assert.strictEqual(p.to, 'Cmain');
   assert.strictEqual(p.messages[0].type, 'textV2');
@@ -1833,7 +1833,7 @@ test('ห้องสั่งการ ส่งยอด/ประกาศ/�
   bot.sendFile('data (19).xlsx', zoneTable(390.18, 13582442.39), { groupId: 'Cmine' });
 
   const r = bot.say('ส่งยอด', { groupId: 'Cmine' });
-  assert.strictEqual(r, '✅ ส่งยอดเข้า 3 กลุ่มแล้วค่ะ\n⭐ test\n• ทีมขาย TFM Fish\n• ทีม F3\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
+  assert.strictEqual(r, '✅ ส่งยอดเข้า 3 กลุ่มแล้วค่ะ\n⭐ test\n• ทีมขาย TFM Fish\n• ทีม F3\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่\nส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
   assert.deepStrictEqual(bot.pushes().map((p) => p.body.to), ['Ctest', 'Cteam', 'Cf3'], 'ไม่ส่งเข้าห้องสั่งการ');
   bot.say('ประกาศ @All พรุ่งนี้ประชุม 9 โมง', { groupId: 'Cmine' });
   assert.deepStrictEqual(bot.pushes().slice(3).map((p) => [p.body.to, p.body.messages[0].type]),
@@ -1918,6 +1918,77 @@ test('จำกลุ่ม: เขียนรายการกลุ่มผ
   bot.say('เมนู', { groupId: 'Cb' });
   assert.strictEqual(locks, before + 1, 'กลุ่มที่รู้จักแล้วไม่เขียนซ้ำ');
   assert.deepStrictEqual(Object.keys(JSON.parse(bot.props.KNOWN_GROUPS)), ['Ca', 'Cb']);
+});
+
+test('ส่งเฉพาะกลุ่ม: "ส่งยอด ตัวตึงด้ามขวาน" / "ส่งยอด F5 ด้ามขวาน" / ส่งวันเกิด·ส่งลิงก์·ส่งวิธีบันทึก + ชื่อกลุ่ม → ขึ้นในกลุ่มนั้นทันที', () => {
+  const bot = createBot({ now: D(2026, 11, 29, 10), props: { GROUP_ID: 'Cteam', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x', BIRTHDAY_SHEET_ID: 's',
+    RESULT_LINK: 'https://x.sharepoint.com/2.xlsx' } });
+  const names = { Cteam: 'ทีมขาย TFM Fish', Csouth: 'ตัวตึงด้ามขวาน', Cf3: 'ทีม F3' };
+  const fail = {};
+  bot.setLineResponder((c) => {
+    const m = c.url.match(/\/group\/([^/]+)\/summary$/);
+    if (m) return names[m[1]] ? { body: { groupName: names[m[1]] } } : { code: 404, body: {} };
+    if (c.url.endsWith('/message/push') && fail[c.body.to]) return { code: fail[c.body.to], body: {} };
+    return null;
+  });
+  bot.ctx.setupSalesSheets();
+  bot.sendFile('data - 2026-11-29T053525.911.xlsx', zoneTable(390.18, 13582442.39), { groupId: 'Cmine' });
+  const bd = bot.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('วันเกิด');
+  bd.appendRow(['เขต', 'รหัสลูกค้า', 'ชื่อลูกค้า', 'ชื่อเจ้าของ', 'วัน', 'เดือน']);
+  bd.appendRow(['F5', '1', 'ร้านทดสอบใต้', 'คุณทดสอบ', 3, 12]);
+  ['Cteam', 'Cf3'].forEach((g) => bot.say('เมนู', { groupId: g }));
+  const to = (n0) => bot.pushes().slice(n0).map((p) => p.body.to);
+
+  // ยังไม่มีใครพิมพ์ในกลุ่ม → บอกวิธี
+  assert.match(bot.say('ส่งยอด ตัวตึงด้ามขวาน', { groupId: 'Cmine' }), /^ไม่พบกลุ่มชื่อ "ตัวตึงด้ามขวาน" ค่ะ\nพิมพ์ "กลุ่ม" ดูรายชื่อ — ถ้าไม่มีในรายการ ให้พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนนะคะ$/);
+  assert.strictEqual(bot.pushes().length, 0);
+  bot.say('สวัสดีค่ะ', { groupId: 'Csouth' });
+
+  let n0 = bot.pushes().length;
+  assert.strictEqual(bot.say('ส่งยอด ตัวตึงด้ามขวาน', { groupId: 'Cmine' }), '✅ ส่งยอดเข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ');
+  assert.deepStrictEqual(to(n0), ['Csouth'], 'ส่งกลุ่มเดียว');
+  assert.match(bot.pushTexts()[n0], /📊 ยอดขายสะสม · ทุกเขต[\s\S]*📍 รายเขต F1–F5/);
+  n0 = bot.pushes().length;
+  assert.strictEqual(bot.say('ส่งยอด F5 ด้ามขวาน', { groupId: 'Cmine' }), '✅ ส่งยอด F5 เข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ');
+  assert.deepStrictEqual(to(n0), ['Csouth']);
+  assert.match(bot.pushTexts()[n0], /📊 F5 · ยอดสะสม/);
+  n0 = bot.pushes().length;
+  assert.match(bot.say('ส่งยอด กลุ่ม 3', { groupId: 'Cmine' }), /เข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ/);
+  // ไม่ใส่ชื่อกลุ่ม = ทุกกลุ่มเหมือนเดิม · เขตผิด / ชื่อซ้ำ
+  n0 = bot.pushes().length;
+  assert.match(bot.say('ส่งยอด f5', { groupId: 'Cmine' }), /^✅ ส่งยอด F5 เข้า 3 กลุ่มแล้วค่ะ/);
+  assert.deepStrictEqual(to(n0), ['Cteam', 'Cf3', 'Csouth']);
+  assert.strictEqual(bot.say('ส่งยอด F9', { groupId: 'Cmine' }), 'ไม่พบเขต F9 ค่ะ (ใช้ F1–F5)');
+  assert.match(bot.say('ส่งยอด ทีม', { groupId: 'Cmine' }), /^มีหลายกลุ่มที่ชื่อมีคำว่า "ทีม" ค่ะ ระบุเลขแทนนะคะ\n1\. ทีมขาย TFM Fish\n2\. ทีม F3$/);
+  assert.match(bot.say('ส่งยอด F5 ทีม F3', { groupId: 'Cmine' }), /^✅ ส่งยอด F5 เข้ากลุ่ม "ทีม F3" แล้วค่ะ$/);
+  assert.match(bot.say('ส่งยอด ทีมขาย', { groupId: 'Cmine' }), /เข้ากลุ่ม "ทีมขาย TFM Fish" แล้วค่ะ/);
+  assert.match(bot.say('ส่งยอด ตั', { groupId: 'Cmine' }), /^ไม่พบกลุ่มชื่อ "ตั"/, 'คำสั้นเกินไม่จับคู่');
+
+  // กลุ่มที่ปิดรับข้อความอัตโนมัติ ก็สั่งส่งเฉพาะได้
+  bot.say('ปิดข้อความเช้า ด้ามขวาน', { groupId: 'Cmine' });
+  n0 = bot.pushes().length;
+  assert.match(bot.say('ส่งยอด ด้ามขวาน', { groupId: 'Cmine' }), /^✅ ส่งยอดเข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ$/);
+  assert.deepStrictEqual(to(n0), ['Csouth']);
+
+  // คำสั่งส่งอื่น ๆ ก็ใส่ชื่อกลุ่มได้
+  n0 = bot.pushes().length;
+  assert.match(bot.say('ส่งวันเกิด ธ.ค. ด้ามขวาน', { groupId: 'Cmine' }), /^✅ ส่งวันเกิดลูกค้าเข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ$/);
+  assert.match(bot.pushTexts()[n0], /ร้านทดสอบใต้/);
+  assert.match(bot.say('ส่งลิงก์ ด้ามขวาน', { groupId: 'Cmine' }), /^✅ ส่งลิงก์ไฟล์ทีมเข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ$/);
+  assert.match(bot.say('ส่งวิธีบันทึก ด้ามขวาน', { groupId: 'Cmine' }), /^✅ ส่งวิธีบันทึกการเข้าพบลูกค้าเข้ากลุ่ม "ตัวตึงด้ามขวาน" แล้วค่ะ$/);
+  assert.deepStrictEqual(to(n0), ['Csouth', 'Csouth', 'Csouth']);
+  assert.match(bot.say('ส่งลิงก์ ไม่มีกลุ่มนี้', { groupId: 'Cmine' }), /^ไม่พบกลุ่มชื่อ "ไม่มีกลุ่มนี้"/);
+
+  // ส่งไม่ได้ → บอกเหตุผล · ส่งเข้าห้องสั่งการไม่ได้ · กลุ่มอื่นพิมพ์แล้วเงียบ
+  fail.Csouth = 400;
+  assert.match(bot.say('ส่งยอด ด้ามขวาน', { groupId: 'Cmine' }), /^⚠️ ส่งยอดเข้า "ตัวตึงด้ามขวาน" ไม่สำเร็จค่ะ — LINE ไม่รับ \(น้องขุนศึกอาจถูกเชิญออกจากกลุ่มนี้แล้ว\)$/);
+  fail.Csouth = 429;
+  assert.match(bot.say('ส่งยอด ด้ามขวาน', { groupId: 'Cmine' }), /โควตาข้อความ LINE เดือนนี้หมด$/);
+  delete fail.Csouth;
+  assert.match(bot.say('ส่งยอด กลุ่ม 4', { groupId: 'Cmine' }), /^ส่งเข้าห้องสั่งการไม่ได้ค่ะ/);
+  n0 = bot.pushes().length;
+  assert.strictEqual(bot.say('ส่งยอด ตัวตึงด้ามขวาน', { groupId: 'Cf3' }), null);
+  assert.strictEqual(bot.pushes().length, n0);
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (มีที่ล้มเหลว)' : ''));
