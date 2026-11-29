@@ -32,16 +32,6 @@ function isControlRoom_(source) {
   return !!up && (source.groupId === up || source.roomId === up);
 }
 
-/** ส่งข้อความเข้ากลุ่มหลัก แล้วคืนข้อความยืนยันสำหรับตอบในห้องสั่งการ */
-function sendToMainGroup_(messages, what) {
-  const groupId = prop_('GROUP_ID', '');
-  if (!groupId) return 'ยังไม่ได้ลงทะเบียนกลุ่มหลักค่ะ (พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่ก่อนนะคะ)';
-  const res = linePush_(groupId, messages.slice(0, 5));
-  const label = /[A-Za-z0-9]$/.test(what) ? what + ' ' : what;
-  if (res && res.code >= 300) return '⚠️ ส่ง' + label + 'เข้ากลุ่มหลักไม่สำเร็จค่ะ (' + res.code + ')';
-  return '✅ ส่ง' + label + 'เข้ากลุ่มหลักแล้วค่ะ';
-}
-
 function chatId_(source) {
   return source.groupId || source.roomId || source.userId;
 }
@@ -122,7 +112,7 @@ function handleEvent_(ev) {
   // (กลุ่มอื่นพิมพ์ "พูด..." เป็นแชทปกติ — ไม่ดักไว้)
   const announce = String(ev.message.text || '').match(/^\s*(ประกาศ|พูด)\s+([\s\S]+)$/);
   if (announce && isControlRoom_(source)) {
-    lineReply_(ev.replyToken, sendToMainGroup_([reminderMessage_(announce[2].trim())], 'ข้อความ'));
+    lineReply_(ev.replyToken, broadcast_([reminderMessage_(announce[2].trim())], 'ข้อความ'));
     return;
   }
   if (isControlRoom_(source) && /^\s*(ประกาศ|พูด)\s*$/.test(ev.message.text || '')) {
@@ -233,7 +223,13 @@ function runCommand_(p, ctx) {
       if (ctx.source.type !== 'group' && ctx.source.type !== 'room') return 'ใช้คำสั่งนี้ในกลุ่ม LINE ที่ต้องการให้น้องขุนศึกส่งแจ้งเตือนนะคะ';
       if (current === id) return '✅ กลุ่มนี้ลงทะเบียนไว้แล้วค่ะ';
       if (id === prop_('UPLOAD_GROUP_ID', '')) return '⚠️ กลุ่มนี้เป็นกลุ่มอัปโหลด (ห้องสั่งการ) ค่ะ — พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่นะคะ';
-      if (current) return '⚠️ น้องขุนศึกลงทะเบียนกับกลุ่มอื่นอยู่แล้วค่ะ — ให้ผู้ดูแลลบ GROUP_ID ใน Script Properties ก่อนนะคะ';
+      if (current) {
+        const setMain = 'อยากให้กลุ่มนี้เป็นกลุ่มหลัก: ผู้ดูแลพิมพ์ "กลุ่ม" ในห้องสั่งการ แล้ว ตั้งกลุ่มหลัก <เลข>';
+        if (!morningToAllGroups_()) return '⚠️ น้องขุนศึกลงทะเบียนกับกลุ่มอื่นอยู่แล้วค่ะ\n' + setMain;
+        const kg = knownGroups_()[id];
+        if (kg && kg.off) return '🔕 กลุ่มนี้ปิดรับข้อความของน้องขุนศึกไว้ค่ะ — อยากได้ พิมพ์: รับข้อความเช้า';
+        return '✅ กลุ่มนี้ได้รับข้อความเช้าและประกาศของน้องขุนศึกอยู่แล้วค่ะ (ส่งทุกกลุ่มที่มีน้องขุนศึก)\n' + setMain;
+      }
       setProp_('GROUP_ID', id);
       return '✅ ลงทะเบียนกลุ่มนี้แล้วค่ะ น้องขุนศึกจะส่งยอดขายกับวันเกิดลูกค้าทุกเช้า 7:30 (จ.–ส.) และแจ้งเตือนตามตารางเข้ากลุ่มนี้นะคะ\nพิมพ์ "เมนู" เพื่อดูคำสั่งได้เลยค่ะ';
     }
@@ -330,12 +326,12 @@ function runCommand_(p, ctx) {
       if (!isControlRoom_(ctx.source)) return null;
       const links = teamLinksMessage_(['report', 'result', 'fry']);
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
-      return sendToMainGroup_([links], 'ลิงก์ไฟล์ทีม');
+      return broadcast_([links], 'ลิงก์ไฟล์ทีม');
     }
 
     case 'sendvisithelp':
       if (!isControlRoom_(ctx.source)) return null;
-      return sendToMainGroup_([VISIT_HELP_TEXT], 'วิธีบันทึกการเข้าพบลูกค้า');
+      return broadcast_([VISIT_HELP_TEXT], 'วิธีบันทึกการเข้าพบลูกค้า');
 
     case 'notvisited':
       return formatNotVisited_(p.argText, now);
@@ -352,14 +348,14 @@ function runCommand_(p, ctx) {
       } else {
         msgs = salesMessages_(snap, null);
       }
-      return sendToMainGroup_(msgs, 'ยอด' + (p.argText ? ' ' + p.argText.toUpperCase() : ''));
+      return broadcast_(msgs, 'ยอด' + (p.argText ? ' ' + p.argText.toUpperCase() : ''));
     }
 
     case 'sendbirthday': {
       if (!isControlRoom_(ctx.source)) return null;
       const bd = birthdayCommand_(p.argText, now);
       if (!bd) return null;
-      return sendToMainGroup_([].concat(bd), 'วันเกิดลูกค้า');
+      return broadcast_([].concat(bd), 'วันเกิดลูกค้า');
     }
 
     case 'customer':
@@ -493,6 +489,10 @@ function runCommand_(p, ctx) {
       if (!adminAllowed_(ctx)) return null;
       return groupsCard_(now);
 
+    case 'setmain':
+      if (!adminAllowed_(ctx)) return null;
+      return setMainGroup_(p.argText);
+
     case 'monthclose':
       return monthCloseCommand_(p.argText, now);
 
@@ -604,8 +604,9 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '👥 กลุ่มที่มีน้องขุนศึก',
   '• กลุ่ม — รายชื่อกลุ่ม · ใครได้ข้อความเช้า · โควตาข้อความ',
   '• ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (เลขตามรายการ)',
+  '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
   '',
-  '📣 ให้บอทพูดในกลุ่มใหญ่',
+  '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
   '• ประกาศ <ข้อความ> (ใส่ @All ได้)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
   '',

@@ -529,14 +529,13 @@ function importSalesQuietly_(report) {
 
 /** มีไฟล์ยอดใหม่เข้ามา → ส่งรายงาน (+ บทวิเคราะห์ AI ถ้ามีคีย์) เข้ากลุ่มเอง */
 function autoReportSales_() {
-  const groupId = prop_('GROUP_ID', '');
-  if (!groupId || !flag_('AUTO_REPORT', false)) return;
+  if (!flag_('AUTO_REPORT', false) || !morningTargets_().length) return;
   const snap = getSalesSnapshot_();
   if (snap.source !== 'sheet') return;
   const messages = salesMessages_(snap, null);
   const ai = aiSalesComment_(snap);
   if (ai) messages.push(ai);
-  linePush_(groupId, messages);
+  pushToGroups_(messages, now_(), false);
 }
 
 /** สร้างแท็บ SalesData / Targets (รันจาก editor ได้) */

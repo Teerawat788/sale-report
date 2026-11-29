@@ -42,8 +42,12 @@ function forgetGroup_(id) {
   saveKnownGroups_(groups);
 }
 
+/**
+ * ข้อความที่น้องขุนศึกส่งเอง (ข้อความเช้า · ส่งยอด/ประกาศจากห้องสั่งการ · แจ้งเตือน) ส่งทุกกลุ่มไหม
+ * ALL_GROUPS / MORNING_ALL_GROUPS = false หรือ LOCK_GROUPS = true → เฉพาะกลุ่มหลัก
+ */
 function morningToAllGroups_() {
-  return prop_('LOCK_GROUPS', '') !== 'true' && flag_('MORNING_ALL_GROUPS');
+  return prop_('LOCK_GROUPS', '') !== 'true' && flag_('ALL_GROUPS') && flag_('MORNING_ALL_GROUPS');
 }
 
 /** กลุ่มที่ได้ข้อความเช้า: กลุ่มหลักก่อน แล้วกลุ่มอื่นตามลำดับที่น้องขุนศึกรู้จัก */
@@ -130,6 +134,11 @@ function morningDaysLeft_(now) {
  * คืน { sent, skipped, failed } (รายการ id) และเก็บผลล่าสุดไว้ดูใน "กลุ่ม"
  */
 function pushToMorningGroups_(messages, now) {
+  return pushToGroups_(messages, now, true);
+}
+
+/** ส่งเข้าทุกกลุ่ม (กลุ่มหลักก่อน + กันโควตา) — record = เก็บผลไว้เป็น "ข้อความเช้าล่าสุด" */
+function pushToGroups_(messages, now, record) {
   const main = prop_('GROUP_ID', '');
   const report = { date: fmtDate_(now), sent: [], skipped: [], failed: [], quota: false };
   let stop = false;
@@ -158,11 +167,65 @@ function pushToMorningGroups_(messages, now) {
       if (push(id) && left !== Infinity) left -= cost;
     });
   }
-  setProp_('LAST_MORNING_REPORT', JSON.stringify(report));
+  if (record) setProp_('LAST_MORNING_REPORT', JSON.stringify(report));
   if (report.skipped.length || report.failed.length) {
-    console.warn('ข้อความเช้า: ส่ง ' + report.sent.length + ' กลุ่ม · งดส่ง ' + report.skipped.length + ' · ไม่สำเร็จ ' + report.failed.length);
+    console.warn('ส่งทุกกลุ่ม: ส่ง ' + report.sent.length + ' กลุ่ม · งดส่ง ' + report.skipped.length + ' · ไม่สำเร็จ ' + report.failed.length);
   }
   return report;
+}
+
+/** ชื่อกลุ่มสำหรับแสดง (จำไว้ใน KNOWN_GROUPS) */
+function groupLabel_(id) {
+  const groups = knownGroups_();
+  if (groups[id] && groups[id].name) return groups[id].name;
+  const name = groupName_(id);
+  if (name && groups[id]) {
+    groups[id].name = truncate_(name, 40);
+    saveKnownGroups_(groups);
+  }
+  return name || (/^R/.test(id) ? 'ห้องแชท (ไม่มีชื่อ)' : 'กลุ่มไม่มีชื่อ');
+}
+
+/**
+ * ห้องสั่งการสั่งให้น้องขุนศึกพูด (ประกาศ / ส่งยอด / ส่งวันเกิด / ส่งลิงก์ / ส่งวิธีบันทึก)
+ * → ส่งทุกกลุ่มที่ได้ข้อความเช้า (กลุ่มหลักก่อน ยกเว้นห้องสั่งการและกลุ่มที่ปิดไว้) แล้วบอกว่าส่งเข้ากลุ่มไหนบ้าง
+ */
+function broadcast_(messages, what) {
+  if (!morningTargets_().length) return 'ยังไม่มีกลุ่มให้ส่งค่ะ (พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่ก่อนนะคะ)';
+  const r = pushToGroups_(messages, now_(), false);
+  const label = /[A-Za-z0-9]$/.test(what) ? what + ' ' : what;
+  const main = prop_('GROUP_ID', '');
+  if (!r.sent.length) {
+    return '⚠️ ส่ง' + label + 'ไม่สำเร็จค่ะ' + (r.quota ? ' — โควตาข้อความ LINE เดือนนี้หมดหรือใกล้หมด (ดูได้ที่: กลุ่ม)' : '');
+  }
+  const lines = ['✅ ส่ง' + label + 'เข้า ' + r.sent.length + ' กลุ่มแล้วค่ะ'].concat(r.sent.map(function (id) {
+    return (id === main ? '⭐ ' : '• ') + groupLabel_(id);
+  }));
+  if (r.skipped.length) lines.push('⏸️ งดส่ง ' + r.skipped.length + ' กลุ่ม (โควตาข้อความใกล้หมด)');
+  if (r.failed.length) lines.push('⚠️ ส่งไม่สำเร็จ ' + r.failed.length + ' กลุ่ม');
+  lines.push('', 'ดู/ปิดรายกลุ่ม: พิมพ์ กลุ่ม');
+  return lines.join('\n');
+}
+
+/** ห้องสั่งการ: "ตั้งกลุ่มหลัก 2" — กลุ่มหลักได้ข้อความก่อนเสมอ (ปิดไม่ได้) และใช้กันโควตา */
+function setMainGroup_(argText) {
+  const n = parseInt(argText, 10);
+  if (!n) return 'พิมพ์ "กลุ่ม" เพื่อดูเลขกลุ่ม แล้วพิมพ์ ตั้งกลุ่มหลัก <เลข> ค่ะ';
+  const list = groupList_();
+  const g = list[n - 1];
+  if (!g) return 'ไม่มีกลุ่มเลข ' + n + ' ค่ะ (พิมพ์ "กลุ่ม" เพื่อดูรายการ)';
+  if (g.control) return 'ห้องสั่งการเป็นกลุ่มหลักไม่ได้ค่ะ';
+  if (g.main) return '⭐ "' + groupLabel_(g.id) + '" เป็นกลุ่มหลักอยู่แล้วค่ะ';
+  const old = prop_('GROUP_ID', '');
+  const groups = knownGroups_();
+  // กลุ่มหลักเดิมยังอยู่ในรายการ (ยังได้ข้อความจนกว่าจะปิด)
+  if (old && !groups[old]) groups[old] = { type: /^R/.test(old) ? 'room' : 'group', since: isoDay_(now_()) };
+  if (groups[g.id]) delete groups[g.id].off;
+  saveKnownGroups_(groups);
+  setProp_('GROUP_ID', g.id);
+  const oldNo = old ? groupList_().map(function (x) { return x.id; }).indexOf(old) + 1 : 0;
+  return '⭐ ตั้ง "' + groupLabel_(g.id) + '" เป็นกลุ่มหลักแล้วค่ะ' +
+    (oldNo ? '\nกลุ่มเดิม "' + groupLabel_(old) + '" ยังได้รับข้อความอยู่ — ถ้าไม่ต้องการ พิมพ์: ปิดข้อความเช้า ' + oldNo : '');
 }
 
 // ---------------------------------------------------------------- คำสั่ง
@@ -228,9 +291,10 @@ function groupsCard_(now) {
   }
   return fxMessage_('👥 กลุ่มที่มีน้องขุนศึก ' + list.length + ' กลุ่ม', fxBubble_({
     title: '👥 กลุ่มที่มีน้องขุนศึก',
-    lines: [all ? 'ข้อความเช้า ' + morningWhenText_() + ' ส่งทุกกลุ่มที่ ✅' : 'ข้อความเช้าส่งเฉพาะกลุ่มหลัก (MORNING_ALL_GROUPS / LOCK_GROUPS)'],
+    lines: [all ? 'ข้อความเช้า ' + morningWhenText_() + ' · ส่งยอด · ประกาศ · แจ้งเตือน → ทุกกลุ่มที่ ✅'
+      : 'ข้อความที่น้องขุนศึกส่งเอง ส่งเฉพาะกลุ่มหลัก (ALL_GROUPS / LOCK_GROUPS)'],
     body: body,
-    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2\nกลุ่มที่ไม่อยู่ในรายการ: พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง',
+    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\nกลุ่มที่ไม่อยู่ในรายการ: พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง',
   }));
 }
 
@@ -257,10 +321,10 @@ function setMorningOff_(ctx, argText, off) {
   groups[id] = Object.assign(groups[id] || { type: /^R/.test(id) ? 'room' : 'group', since: isoDay_(now_()) }, { off: off });
   saveKnownGroups_(groups);
   const which = control ? 'กลุ่มเลข ' + parseInt(argText, 10) + ' ' : 'กลุ่มนี้';
-  if (off) return '🔕 ' + which + 'จะไม่ได้รับข้อความเช้าแล้วค่ะ' + (control ? '' : '\n(อยากได้อีก พิมพ์: รับข้อความเช้า)') +
-    '\nคำสั่งต่าง ๆ ยังใช้ได้ตามปกตินะคะ';
-  if (!morningToAllGroups_()) return 'ตอนนี้ข้อความเช้าตั้งให้ส่งเฉพาะกลุ่มหลักค่ะ (ผู้ดูแลเปิดได้ที่ MORNING_ALL_GROUPS / LOCK_GROUPS)';
-  return '☀️ ' + which + 'จะได้รับข้อความเช้าทุก ' + morningWhenText_() + ' ค่ะ';
+  if (off) return '🔕 ' + which + 'จะไม่ได้รับข้อความที่น้องขุนศึกส่งเองแล้วค่ะ (ข้อความเช้า · ส่งยอด · ประกาศ · แจ้งเตือน)' +
+    (control ? '' : '\n(อยากได้อีก พิมพ์: รับข้อความเช้า)') + '\nคำสั่งต่าง ๆ ยังใช้ได้ตามปกตินะคะ';
+  if (!morningToAllGroups_()) return 'ตอนนี้ข้อความที่น้องขุนศึกส่งเอง ตั้งให้ส่งเฉพาะกลุ่มหลักค่ะ (ผู้ดูแลเปิดได้ที่ ALL_GROUPS / LOCK_GROUPS)';
+  return '☀️ ' + which + 'จะได้รับข้อความเช้าทุก ' + morningWhenText_() + ' และประกาศจากห้องสั่งการค่ะ';
 }
 
 // ---------------------------------------------------------------- แชทส่วนตัว (1:1) + ผู้ดูแล
@@ -341,4 +405,4 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
 const ADMIN_ONLY_CMDS = ['sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
-  'holidays', 'delholiday', 'whoami', 'registerupload'];
+  'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain'];
