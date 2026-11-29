@@ -830,7 +830,7 @@ test('ห้องสั่งการ: ประกาศ / ส่งยอด
   assert.strictEqual(bot.pushes().length, 0, 'ส่งไฟล์ในห้องสั่งการ ไม่ส่งไปกลุ่มหลักเอง');
 
   const r1 = bot.say('ประกาศ @All พรุ่งนี้ประชุม 9 โมงนะคะ\nห้องประชุมใหญ่', { groupId: 'Cmine' });
-  assert.strictEqual(r1, '✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ กลุ่มไม่มีชื่อ\n\nดู/ปิดรายกลุ่ม: พิมพ์ กลุ่ม');
+  assert.strictEqual(r1, '✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ กลุ่มไม่มีชื่อ\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
   let p = bot.pushes()[0].body;
   assert.strictEqual(p.to, 'Cmain');
   assert.strictEqual(p.messages[0].type, 'textV2');
@@ -1606,7 +1606,7 @@ test('กลุ่ม (ห้องสั่งการ): รายชื่อ
   assert.match(bot.say('ปิดข้อความเช้า 1', { groupId: 'Cmine' }), /กลุ่มหลักได้รับข้อความเช้าเสมอ/);
   assert.match(bot.say('ปิดข้อความเช้า 5', { groupId: 'Cmine' }), /ห้องสั่งการไม่ได้รับข้อความเช้าอยู่แล้วค่ะ/);
   assert.match(bot.say('ปิดข้อความเช้า 9', { groupId: 'Cmine' }), /ไม่มีกลุ่มเลข 9 ค่ะ/);
-  assert.match(bot.say('ปิดข้อความเช้า', { groupId: 'Cmine' }), /พิมพ์ "กลุ่ม" เพื่อดูเลขกลุ่ม/);
+  assert.match(bot.say('ปิดข้อความเช้า', { groupId: 'Cmine' }), /พิมพ์ "กลุ่ม" เพื่อดูรายชื่อ แล้วพิมพ์ ปิดข้อความเช้า <เลข หรือชื่อกลุ่ม>/);
   assert.strictEqual(bot.say('ปิดข้อความเช้า 2', { groupId: 'Cf3' }), null, 'ในกลุ่มทั่วไปใส่เลขไม่ได้');
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /👥 กลุ่มที่มีน้องขุนศึก\n• กลุ่ม — /);
   assert.match(bot.say('เมนู', { groupId: 'Cf3' }), /ไม่รับข้อความเช้า/);
@@ -1627,10 +1627,12 @@ test('ข้อความเช้า + โควตา LINE: ใกล้ห�
   assert.deepStrictEqual(tight.to, ['Cmain']);
   assert.match(replyOf(tight.bot, 'กลุ่ม', 'Cmine').t, /☀️ ข้อความเช้าล่าสุด ศ\. 27 พ\.ย\.: ส่ง 1 กลุ่ม · งดส่ง 3 กลุ่ม \(โควตาใกล้หมด\/หมด\)/);
   // เหลือพอบางส่วน: ส่งตามลำดับเท่าที่พอ (กลุ่มที่นับคนไม่ได้ = งดส่ง)
+  // เหลือพอบางส่วน: ส่งตามลำดับเท่าที่พอ · กลุ่มที่นับคนไม่ได้ ส่งถ้ายังมีโควตาเหลือ
   const some = setup({ used: 900 });
-  assert.deepStrictEqual(some.to, ['Cmain', 'Cf3']);
+  assert.deepStrictEqual(some.to, ['Cmain', 'Cf3', 'Cgone']);
+  assert.deepStrictEqual(JSON.parse(some.bot.props.LAST_MORNING_REPORT).why.Cbig, { quota: true, left: 32, cost: 50 });
   const enough = setup({ used: 100 });
-  assert.deepStrictEqual(enough.to, ['Cmain', 'Cf3', 'Cbig'], 'กลุ่มที่น้องขุนศึกไม่อยู่แล้ว (นับคนไม่ได้) ไม่ส่ง');
+  assert.deepStrictEqual(enough.to, ['Cmain', 'Cf3', 'Cbig', 'Cgone']);
   // LINE ตอบ 429 (โควตาหมด) → หยุด ไม่ยิงกลุ่มที่เหลือ
   const full = setup({ used: 100, fail: { Cf3: 429 } });
   assert.deepStrictEqual(full.to, ['Cmain', 'Cf3']);
@@ -1642,7 +1644,8 @@ test('ข้อความเช้า + โควตา LINE: ใกล้ห�
   // กลุ่มหลักส่งไม่ได้ (429) → ไม่ส่งกลุ่มอื่นต่อ
   const dead = setup({ used: 100, fail: { Cmain: 429 } });
   assert.deepStrictEqual(dead.to, ['Cmain']);
-  assert.deepStrictEqual(JSON.parse(dead.bot.props.LAST_MORNING_REPORT), { date: 'ศ. 27 พ.ย.', sent: [], skipped: ['Cf3', 'Cbig', 'Cgone'], failed: ['Cmain'], quota: true });
+  assert.deepStrictEqual(JSON.parse(dead.bot.props.LAST_MORNING_REPORT), { date: 'ศ. 27 พ.ย.', sent: [], skipped: ['Cf3', 'Cbig', 'Cgone'], failed: ['Cmain'], quota: true,
+    why: { Cmain: { code: 429 }, Cf3: { quota: true }, Cbig: { quota: true }, Cgone: { quota: true } } });
 });
 
 function dm(bot, text, userId) {
@@ -1830,7 +1833,7 @@ test('ห้องสั่งการ ส่งยอด/ประกาศ/�
   bot.sendFile('data (19).xlsx', zoneTable(390.18, 13582442.39), { groupId: 'Cmine' });
 
   const r = bot.say('ส่งยอด', { groupId: 'Cmine' });
-  assert.strictEqual(r, '✅ ส่งยอดเข้า 3 กลุ่มแล้วค่ะ\n⭐ test\n• ทีมขาย TFM Fish\n• ทีม F3\n\nดู/ปิดรายกลุ่ม: พิมพ์ กลุ่ม');
+  assert.strictEqual(r, '✅ ส่งยอดเข้า 3 กลุ่มแล้วค่ะ\n⭐ test\n• ทีมขาย TFM Fish\n• ทีม F3\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
   assert.deepStrictEqual(bot.pushes().map((p) => p.body.to), ['Ctest', 'Cteam', 'Cf3'], 'ไม่ส่งเข้าห้องสั่งการ');
   bot.say('ประกาศ @All พรุ่งนี้ประชุม 9 โมง', { groupId: 'Cmine' });
   assert.deepStrictEqual(bot.pushes().slice(3).map((p) => [p.body.to, p.body.messages[0].type]),
@@ -1841,14 +1844,15 @@ test('ห้องสั่งการ ส่งยอด/ประกาศ/�
   const list = replyOf(bot, 'กลุ่ม', 'Cmine').t;
   assert.match(list, /1 · test · [\s\S]*⭐ หลัก\n2 · ทีมขาย TFM Fish · [\s\S]*✅ รับ\n3 · ทีม F3/);
   const set = bot.say('ตั้งกลุ่มหลัก 2', { groupId: 'Cmine' });
-  assert.match(set, /^⭐ ตั้ง "ทีมขาย TFM Fish" เป็นกลุ่มหลักแล้วค่ะ\nกลุ่มเดิม "test" ยังได้รับข้อความอยู่ — ถ้าไม่ต้องการ พิมพ์: ปิดข้อความเช้า 2$/);
+  assert.match(set, /^⭐ ตั้ง "ทีมขาย TFM Fish" เป็นกลุ่มหลักแล้วค่ะ\nกลุ่มเดิม "test" ยังได้รับข้อความอยู่ — ถ้าไม่ต้องการ พิมพ์: ปิดข้อความเช้า test$/);
   assert.strictEqual(bot.props.GROUP_ID, 'Cteam');
   assert.match(bot.say('ตั้งกลุ่มหลัก 1', { groupId: 'Cmine' }), /เป็นกลุ่มหลักอยู่แล้วค่ะ/);
   assert.match(bot.say('ตั้งกลุ่มหลัก 4', { groupId: 'Cmine' }), /ห้องสั่งการเป็นกลุ่มหลักไม่ได้ค่ะ/);
   assert.strictEqual(bot.say('ตั้งกลุ่มหลัก 2', { groupId: 'Cf3' }), null, 'เฉพาะห้องสั่งการ');
-  assert.match(bot.say('ปิดข้อความเช้า 2', { groupId: 'Cmine' }), /^🔕 กลุ่มเลข 2 จะไม่ได้รับข้อความที่น้องขุนศึกส่งเอง/);
+  assert.match(bot.say('ปิดข้อความเช้า test', { groupId: 'Cmine' }), /^🔕 กลุ่ม "test" จะไม่ได้รับข้อความที่น้องขุนศึกส่งเอง/);
   const n0 = bot.pushes().length;
-  assert.match(bot.say('ส่งยอด F5', { groupId: 'Cmine' }), /^✅ ส่งยอด F5 เข้า 2 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish\n• ทีม F3\n/);
+  // บอกครบว่ากลุ่มไหนไม่ได้ เพราะอะไร
+  assert.match(bot.say('ส่งยอด F5', { groupId: 'Cmine' }), /^✅ ส่งยอด F5 เข้า 2 จาก 3 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish\n• ทีม F3\n\nยังไม่ได้ส่ง:\n🔕 test — ปิดรับไว้ \(เปิด: เปิดข้อความเช้า 2\)/);
   assert.deepStrictEqual(bot.pushes().slice(n0).map((p) => p.body.to), ['Cteam', 'Cf3']);
 
   // แจ้งเตือนตามตาราง (เสาร์ 16:00) ก็ส่งทุกกลุ่มเหมือนกัน
@@ -1859,15 +1863,61 @@ test('ห้องสั่งการ ส่งยอด/ประกาศ/�
 
   // โควตาหมดกลางทาง → หยุด แล้วบอกในห้องสั่งการ
   fail.Cf3 = 429;
-  assert.match(bot.say('ส่งยอด', { groupId: 'Cmine' }), /^✅ ส่งยอดเข้า 1 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish\n⚠️ ส่งไม่สำเร็จ 1 กลุ่ม/);
+  assert.match(bot.say('ส่งยอด', { groupId: 'Cmine' }), /^✅ ส่งยอดเข้า 1 จาก 3 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish\n\nยังไม่ได้ส่ง:\n⏸️ ทีม F3 — โควตาข้อความ LINE หมด\n🔕 test/);
   fail.Cteam = 429;
-  assert.match(bot.say('ส่งยอด', { groupId: 'Cmine' }), /^⚠️ ส่งยอดไม่สำเร็จค่ะ — โควตาข้อความ LINE เดือนนี้หมดหรือใกล้หมด/);
+  assert.match(bot.say('ส่งยอด', { groupId: 'Cmine' }), /^⚠️ ส่งยอดไม่สำเร็จค่ะ\n\nยังไม่ได้ส่ง:\n⏸️ ทีมขาย TFM Fish — โควตาข้อความ LINE หมด\n⏸️ ทีม F3 — โควตาข้อความ LINE หมด/);
   delete fail.Cteam; delete fail.Cf3;
+  // บอทถูกเชิญออกจากกลุ่ม (LINE ไม่รับ) → บอกสาเหตุ
+  fail.Cf3 = 400;
+  assert.match(bot.say('ส่งยอด', { groupId: 'Cmine' }), /⚠️ ทีม F3 — LINE ไม่รับ \(น้องขุนศึกอาจถูกเชิญออกจากกลุ่มนี้แล้ว\)/);
+  delete fail.Cf3;
   // ล็อกกลุ่ม = ส่งเฉพาะกลุ่มหลักเหมือนเดิม
   bot.props.LOCK_GROUPS = 'true';
   const n1 = bot.pushes().length;
-  assert.match(bot.say('ประกาศ ทดสอบ', { groupId: 'Cmine' }), /^✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish/);
+  assert.match(bot.say('ประกาศ ทดสอบ', { groupId: 'Cmine' }), /^✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish[\s\S]*ℹ️ ตอนนี้ตั้งให้ส่งเฉพาะกลุ่มหลัก/);
   assert.deepStrictEqual(bot.pushes().slice(n1).map((p) => p.body.to), ['Cteam']);
+});
+
+test('กลุ่มที่ไม่ได้รับ (เช่น "ตัวตึงด้ามขวาน"): ยังไม่มีใครพิมพ์ / ปิดไว้ → บอทบอกเหตุผล · เปิดด้วยชื่อกลุ่มได้ · พิมพ์ในกลุ่ม 1 ครั้งแล้วได้รับ', () => {
+  const bot = createBot({ now: D(2026, 11, 29, 10), props: { GROUP_ID: 'Cteam', UPLOAD_GROUP_ID: 'Cmine' } });
+  const names = { Cteam: 'ทีมขาย TFM Fish', Csouth: 'ตัวตึงด้ามขวาน', Cf3: 'ทีม F3' };
+  bot.setLineResponder((c) => {
+    const m = c.url.match(/\/group\/([^/]+)\/summary$/);
+    return m && names[m[1]] ? { body: { groupName: names[m[1]] } } : null;
+  });
+  ['Cteam', 'Cf3'].forEach((g) => bot.say('เมนู', { groupId: g }));
+  // ยังไม่มีใครพิมพ์ในกลุ่มตัวตึงด้ามขวาน → บอทยังไม่รู้จัก ส่งไม่ถึง
+  bot.say('ประกาศ ทดสอบ 1', { groupId: 'Cmine' });
+  assert.deepStrictEqual(bot.pushes().map((p) => p.body.to), ['Cteam', 'Cf3']);
+  // มีคนพิมพ์อะไรก็ได้ในกลุ่มนั้น → ครั้งต่อไปได้รับ
+  bot.say('555', { groupId: 'Csouth' });
+  assert.match(bot.say('ประกาศ ทดสอบ 2', { groupId: 'Cmine' }), /^✅ ส่งข้อความเข้า 3 กลุ่มแล้วค่ะ\n⭐ ทีมขาย TFM Fish\n• ทีม F3\n• ตัวตึงด้ามขวาน/);
+  // ปิดผิดกลุ่มไป → การส่งครั้งถัดไปบอกว่าปิดอยู่ + วิธีเปิด · เปิดด้วยชื่อ (บางส่วนก็ได้)
+  bot.say('ปิดข้อความเช้า 3', { groupId: 'Cmine' });
+  assert.match(bot.say('ประกาศ ทดสอบ 3', { groupId: 'Cmine' }), /เข้า 2 จาก 3 กลุ่มแล้วค่ะ[\s\S]*🔕 ตัวตึงด้ามขวาน — ปิดรับไว้ \(เปิด: เปิดข้อความเช้า 3\)/);
+  assert.match(bot.say('เปิดข้อความเช้า ด้ามขวาน', { groupId: 'Cmine' }), /^☀️ กลุ่ม "ตัวตึงด้ามขวาน" จะได้รับข้อความเช้าทุก/);
+  assert.match(bot.say('ประกาศ ทดสอบ 4', { groupId: 'Cmine' }), /^✅ ส่งข้อความเข้า 3 กลุ่มแล้วค่ะ/);
+  assert.match(bot.say('ปิดข้อความเช้า ทีม', { groupId: 'Cmine' }), /^มีหลายกลุ่มที่ชื่อมีคำว่า "ทีม" ค่ะ ระบุเลขแทนนะคะ\n1\. ทีมขาย TFM Fish\n2\. ทีม F3/);
+  assert.match(bot.say('ปิดข้อความเช้า ไม่มีกลุ่มนี้', { groupId: 'Cmine' }), /^ไม่พบกลุ่มชื่อ "ไม่มีกลุ่มนี้" ค่ะ/);
+  assert.match(bot.say('ตั้งกลุ่มหลัก ด้ามขวาน', { groupId: 'Cmine' }), /^⭐ ตั้ง "ตัวตึงด้ามขวาน" เป็นกลุ่มหลักแล้วค่ะ/);
+  assert.strictEqual(bot.props.GROUP_ID, 'Csouth');
+  // ในกลุ่มทั่วไป พิมพ์ต่อท้าย = แชทปกติ บอทเงียบ
+  assert.strictEqual(bot.say('ไม่รับข้อความเช้า ทีม F3', { groupId: 'Cf3' }), null);
+});
+
+test('จำกลุ่ม: เขียนรายการกลุ่มผ่าน lock (หลายข้อความพร้อมกันไม่ทับกัน)', () => {
+  const bot = createBot({ now: D(2026, 11, 29, 10), props: { GROUP_ID: 'Cteam', UPLOAD_GROUP_ID: 'Cmine' } });
+  let locks = 0;
+  const realLock = bot.ctx.LockService.getScriptLock;
+  bot.ctx.LockService.getScriptLock = () => { const l = realLock(); const w = l.waitLock; l.waitLock = (t) => { locks++; return w ? w.call(l, t) : undefined; }; return l; };
+  // จำลอง: ระหว่างที่การ์ด "กลุ่ม" กำลังดึงชื่อกลุ่ม มีกลุ่มใหม่เข้ามา → ต้องไม่หายจากรายการ
+  bot.say('เมนู', { groupId: 'Ca' });
+  const before = locks;
+  bot.say('เมนู', { groupId: 'Cb' });
+  assert.ok(locks > before, 'จำกลุ่มใหม่ผ่าน lock');
+  bot.say('เมนู', { groupId: 'Cb' });
+  assert.strictEqual(locks, before + 1, 'กลุ่มที่รู้จักแล้วไม่เขียนซ้ำ');
+  assert.deepStrictEqual(Object.keys(JSON.parse(bot.props.KNOWN_GROUPS)), ['Ca', 'Cb']);
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (มีที่ล้มเหลว)' : ''));
