@@ -120,6 +120,13 @@ function handleEvent_(ev) {
     return;
   }
 
+  // ห้องสั่งการ / แชทส่วนตัวของผู้ดูแล: เพิ่ม/ลบวันเกิดลูกค้า (พิมพ์หลายบรรทัดได้)
+  const bdCmd = String(ev.message.text || '').match(/^\s*(เพิ่มวันเกิด|ลบวันเกิด)([\s\S]*)$/);
+  if (bdCmd && (isControlRoom_(source) || (isDM && isAdminUser_(source.userId)))) {
+    lineReply_(ev.replyToken, bdCmd[1] === 'เพิ่มวันเกิด' ? addBirthdays_(bdCmd[2], now_()) : deleteBirthdays_(bdCmd[2].trim()));
+    return;
+  }
+
   // ห้องสั่งการ: แผนงาน (กิจวัตร)
   if (isControlRoom_(source) && /^\s*(แผน|ยกเลิกแผน)/.test(ev.message.text || '')) {
     const planReply = handlePlanCommand_(ev.message.text, now_());
@@ -611,6 +618,10 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '📤 ส่งไฟล์ Excel ยอดขายในห้องนี้',
   '• อัปเดตยอด 23/11 — แก้วันที่ของไฟล์ล่าสุด',
   '• สรุปเช้า — ดูตัวอย่างข้อความเช้า',
+  '',
+  '🎂 วันเกิดลูกค้า',
+  '• เพิ่มวันเกิด F3 ร้านกุ้งทอง 5/12 คุณมะลิ 0812345678',
+  '  (หลายรายพิมพ์บรรทัดละราย) · ลบวันเกิด ร้านกุ้งทอง',
   '',
   '📅 วันทำงาน — ดูวันทำงาน/วันหยุด เดือนนี้–เดือนหน้า',
   '• วันหยุด 5/12 10/12 · ลบวันหยุด 10/12',

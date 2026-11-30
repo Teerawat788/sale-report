@@ -3895,6 +3895,122 @@ function birthdayCommand_(arg, now) {
   return formatBirthdays_('🎂 วันเกิดลูกค้า เดือน ' + TH_MONTHS_SHORT[month - 1], entries, today, 'ไม่มีลูกค้าเกิดในเดือนนี้ค่ะ');
 }
 
+// ---------------------------------------------------------------- เพิ่ม / ลบวันเกิดจากห้องสั่งการ
+
+const BIRTHDAY_HEADERS = ['เขต', 'รหัสลูกค้า', 'ชื่อลูกค้า', 'ชื่อเจ้าของ', 'วัน', 'เดือน', 'ปีเกิด (พ.ศ.)', 'วันเกิด', 'เบอร์โทร'];
+
+/** แท็บวันเกิดที่บอทอ่าน (BIRTHDAY_SHEET_ID หรือชีทบอท) — ไม่มีแท็บในชีทบอทจะสร้างให้ */
+function birthdaySheetForWrite_() {
+  const id = prop_('BIRTHDAY_SHEET_ID', '');
+  const ss = id ? SpreadsheetApp.openById(id) : spreadsheet_();
+  let sh = ss.getSheetByName(BIRTHDAY_SHEET) || (id && ss.getSheets ? ss.getSheets()[0] : null);
+  if (!sh) {
+    sh = ss.insertSheet(BIRTHDAY_SHEET);
+    sh.appendRow(BIRTHDAY_HEADERS);
+  }
+  return sh;
+}
+
+/**
+ * 1 บรรทัด: "F3 ร้านกุ้งทอง 5/12 คุณมะลิ 081-234-5678" (เขต/เจ้าของ/เบอร์ ไม่ใส่ก็ได้)
+ * วันเกิด: 5/12 · 5/12/2520 · 5 ธ.ค. · 5 ธันวาคม → { zone, customer, owner, tel, day, month } | { error }
+ */
+function parseBirthdayLine_(line) {
+  const tokens = String(line || '').replace(/ /g, ' ').trim().split(/\s+/).filter(Boolean);
+  let zone = '';
+  let tel = '';
+  let bd = null;
+  let at = -1;
+  const rest = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (!zone && /^(?:f|fish|เขต)\s*[1-5]$/i.test(t)) { zone = 'F' + t.slice(-1); continue; }
+    if (/^0[\d-]{8,11}$/.test(t) && t.replace(/-/g, '').length >= 9) { tel = t; continue; }
+    if (!bd && /^\d{1,2}[\/\-.]\d{1,2}([\/\-.]\d{2,4})?$/.test(t)) { bd = parseBirthday_(t); if (bd) { at = rest.length; continue; } }
+    if (!bd && /^\d{1,2}$/.test(t) && i + 1 < tokens.length && thaiMonth_(tokens[i + 1])) {
+      bd = validBirthday_(Number(t), thaiMonth_(tokens[i + 1]));
+      if (bd) { at = rest.length; i++; if (i + 1 < tokens.length && /^\d{4}$/.test(tokens[i + 1])) i++; continue; }
+    }
+    rest.push(t);
+  }
+  if (!bd) return { error: 'ไม่พบวันเกิด (ใส่แบบ 5/12 หรือ 5 ธ.ค.)' };
+  const customer = rest.slice(0, at).join(' ');
+  const owner = rest.slice(at).join(' ');
+  if (!customer) return { error: 'ไม่พบชื่อลูกค้า (ใส่ชื่อก่อนวันเกิด)' };
+  return { zone: zone, customer: customer, owner: owner, tel: tel, day: bd.day, month: bd.month };
+}
+
+const ADD_BIRTHDAY_HELP = 'พิมพ์แบบนี้ค่ะ (เขต · ชื่อลูกค้า · วันเกิด · ชื่อเจ้าของ · เบอร์ — เขต/เจ้าของ/เบอร์ ไม่ใส่ก็ได้)\n' +
+  'เพิ่มวันเกิด F3 ร้านกุ้งทอง 5/12 คุณมะลิ 0812345678\n\nหลายรายพิมพ์บรรทัดละราย:\nเพิ่มวันเกิด\nF3 ร้านกุ้งทอง 5/12\nF5 ฟาร์มปลาดี 10 ม.ค. คุณสมชาย';
+
+/** "เพิ่มวันเกิด ..." (บรรทัดละราย) → เขียนลงแท็บวันเกิด */
+function addBirthdays_(text, now) {
+  const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+  if (!lines.length) return ADD_BIRTHDAY_HELP;
+  let sh;
+  try { sh = birthdaySheetForWrite_(); } catch (e) {
+    return '⚠️ เปิดชีทวันเกิดไม่ได้ค่ะ (' + (e && e.message || e) + ')\nเช็กว่าบัญชีที่ติดตั้งบอทแก้ไขชีท BIRTHDAY_SHEET_ID ได้';
+  }
+  const values = sh.getDataRange().getValues();
+  const h = (values[0] || []).map(function (x) { return cleanText_(x); });
+  const col = function (names) { for (let i = 0; i < names.length; i++) { const k = h.indexOf(names[i]); if (k >= 0) return k; } return -1; };
+  const c = { zone: col(['เขต', 'ทีม']), customer: col(['ชื่อลูกค้า', 'Name', 'ลูกค้า']), owner: col(['ชื่อเจ้าของ', 'ชื่อ นามสกุลเจ้าของ']),
+    day: col(['วัน']), month: col(['เดือน']), raw: col(['วันเกิด']), tel: col(['เบอร์โทร', 'Tel']) };
+  if (c.customer < 0 || (c.day < 0 && c.raw < 0)) return '⚠️ แท็บวันเกิดไม่มีคอลัมน์ "ชื่อลูกค้า" / "วัน" "เดือน" ค่ะ';
+  const width = Math.max(h.length, 1);
+  const existing = readBirthdays_();
+  const today = startOfDay_(now);
+  const added = [];
+  const bad = [];
+  lines.forEach(function (line) {
+    const r = parseBirthdayLine_(line);
+    if (r.error) { bad.push('• ' + line + ' — ' + r.error); return; }
+    const dup = existing.some(function (b) {
+      return b.day === r.day && b.month === r.month && b.customers.some(function (x) { return normName_(x) === normName_(r.customer); });
+    });
+    if (dup) { bad.push('• ' + r.customer + ' — มีวันเกิดนี้อยู่แล้ว'); return; }
+    const row = [];
+    for (let i = 0; i < width; i++) row.push('');
+    const put = function (k, v) { if (c[k] >= 0) row[c[k]] = v; };
+    put('zone', r.zone); put('customer', r.customer); put('owner', r.owner); put('tel', r.tel);
+    if (c.day >= 0 && c.month >= 0) { put('day', r.day); put('month', r.month); }
+    put('raw', r.day + '/' + r.month);
+    sh.appendRow(row);
+    const next = nextBirthday_({ day: r.day, month: r.month }, today);
+    const days = Math.round((next - today) / 86400000);
+    added.push('• ' + r.customer + (r.zone ? ' [' + r.zone + ']' : '') + ' · ' + r.day + ' ' + TH_MONTHS_SHORT[r.month - 1] +
+      (r.owner ? ' · ' + r.owner : '') + (days === 0 ? ' 🎉 วันนี้!' : days <= BIRTHDAY_DAYS_AHEAD ? ' (อีก ' + days + ' วัน)' : ''));
+  });
+  const out = [];
+  if (added.length) out.push('🎂 เพิ่มวันเกิดแล้ว ' + added.length + ' รายค่ะ', added.join('\n'));
+  if (bad.length) out.push((added.length ? '\n' : '') + '⚠️ ไม่ได้เพิ่ม ' + bad.length + ' รายการ', bad.join('\n'));
+  if (!added.length && bad.some(function (b) { return !/มีวันเกิดนี้อยู่แล้ว/.test(b); })) out.push('\n' + ADD_BIRTHDAY_HELP);
+  if (added.length) out.push('\nน้องขุนศึกจะแจ้งในข้อความเช้าล่วงหน้า ' + BIRTHDAY_DAYS_AHEAD + ' วัน · ดูทั้งหมด: วันเกิด');
+  return out.join('\n');
+}
+
+/** "ลบวันเกิด ร้านกุ้งทอง" → ลบทุกแถวของลูกค้าชื่อนี้ */
+function deleteBirthdays_(name) {
+  const q = normName_(name);
+  if (!q) return 'พิมพ์ ลบวันเกิด <ชื่อลูกค้า> ค่ะ';
+  let sh;
+  try { sh = birthdaySheetForWrite_(); } catch (e) { return '⚠️ เปิดชีทวันเกิดไม่ได้ค่ะ (' + (e && e.message || e) + ')'; }
+  const values = sh.getDataRange().getValues();
+  const h = (values[0] || []).map(function (x) { return cleanText_(x); });
+  let cc = -1;
+  ['ชื่อลูกค้า', 'Name', 'ลูกค้า'].forEach(function (n) { if (cc < 0) cc = h.indexOf(n); });
+  if (cc < 0) return '⚠️ แท็บวันเกิดไม่มีคอลัมน์ "ชื่อลูกค้า" ค่ะ';
+  const rows = [];
+  for (let i = values.length - 1; i >= 1; i--) if (normName_(cleanText_(values[i][cc])) === q) rows.push(i + 1);
+  if (!rows.length) {
+    const like = values.slice(1).map(function (v) { return cleanText_(v[cc]); })
+      .filter(function (n) { return n && normName_(n).indexOf(q) >= 0; }).slice(0, 5);
+    return 'ไม่พบลูกค้าชื่อ "' + name + '" ในวันเกิดค่ะ' + (like.length ? '\nหมายถึง: ' + like.join(', ') + ' ?' : '');
+  }
+  rows.forEach(function (r) { sh.deleteRow(r); });
+  return '🗑️ ลบวันเกิด "' + cleanText_(values[rows[0] - 1][cc]) + '" แล้วค่ะ' + (rows.length > 1 ? ' (' + rows.length + ' แถว)' : '');
+}
+
 // ---------- Reminders.gs ----------
 /**
  * ข้อความแจ้งเตือนตามวัน/เวลา (แก้ได้ในแท็บ "แจ้งเตือน" ของชีทบอท)
@@ -5454,6 +5570,13 @@ function handleEvent_(ev) {
     return;
   }
 
+  // ห้องสั่งการ / แชทส่วนตัวของผู้ดูแล: เพิ่ม/ลบวันเกิดลูกค้า (พิมพ์หลายบรรทัดได้)
+  const bdCmd = String(ev.message.text || '').match(/^\s*(เพิ่มวันเกิด|ลบวันเกิด)([\s\S]*)$/);
+  if (bdCmd && (isControlRoom_(source) || (isDM && isAdminUser_(source.userId)))) {
+    lineReply_(ev.replyToken, bdCmd[1] === 'เพิ่มวันเกิด' ? addBirthdays_(bdCmd[2], now_()) : deleteBirthdays_(bdCmd[2].trim()));
+    return;
+  }
+
   // ห้องสั่งการ: แผนงาน (กิจวัตร)
   if (isControlRoom_(source) && /^\s*(แผน|ยกเลิกแผน)/.test(ev.message.text || '')) {
     const planReply = handlePlanCommand_(ev.message.text, now_());
@@ -5945,6 +6068,10 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '📤 ส่งไฟล์ Excel ยอดขายในห้องนี้',
   '• อัปเดตยอด 23/11 — แก้วันที่ของไฟล์ล่าสุด',
   '• สรุปเช้า — ดูตัวอย่างข้อความเช้า',
+  '',
+  '🎂 วันเกิดลูกค้า',
+  '• เพิ่มวันเกิด F3 ร้านกุ้งทอง 5/12 คุณมะลิ 0812345678',
+  '  (หลายรายพิมพ์บรรทัดละราย) · ลบวันเกิด ร้านกุ้งทอง',
   '',
   '📅 วันทำงาน — ดูวันทำงาน/วันหยุด เดือนนี้–เดือนหน้า',
   '• วันหยุด 5/12 10/12 · ลบวันหยุด 10/12',
