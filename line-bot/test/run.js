@@ -1991,4 +1991,34 @@ test('ส่งเฉพาะกลุ่ม: "ส่งยอด ตัวต�
   assert.strictEqual(bot.pushes().length, n0);
 });
 
+test('เพิ่มวันเกิดลูกค้าจากห้องสั่งการ: บรรทัดเดียว/หลายบรรทัด · วันที่หลายแบบ · ซ้ำ/ผิดรูปแบบ · ลบ · กลุ่มอื่นทำไม่ได้', () => {
+  const bot = createBot({ now: D(2026, 11, 30, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', BIRTHDAY_SHEET_ID: 's' } });
+  // ยังไม่มีแท็บวันเกิด → สร้างให้
+  const r1 = bot.say('เพิ่มวันเกิด F3 ร้านกุ้งทอง 5/12 คุณมะลิ ใจดี 081-234-5678', { groupId: 'Cmine' });
+  assert.match(r1, /^🎂 เพิ่มวันเกิดแล้ว 1 รายค่ะ\n• ร้านกุ้งทอง \[F3\] · 5 ธ\.ค\. · คุณมะลิ ใจดี \(อีก 5 วัน\)/);
+  const sh = bot.sheets['วันเกิด'];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sh.data[0])), ['เขต', 'รหัสลูกค้า', 'ชื่อลูกค้า', 'ชื่อเจ้าของ', 'วัน', 'เดือน', 'ปีเกิด (พ.ศ.)', 'วันเกิด', 'เบอร์โทร']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sh.data[1])), ['F3', '', 'ร้านกุ้งทอง', 'คุณมะลิ ใจดี', 5, 12, '', '5/12', '081-234-5678']);
+  // หลายบรรทัด + วันที่แบบเดือนไทย + ปี
+  const r2 = bot.say('เพิ่มวันเกิด\nF5 ฟาร์มปลาดี 10 ม.ค. คุณสมชาย\nร้านไม่มีเขต 30/11/2520\nบรรทัดผิด ไม่มีวันที่\nF3 ร้านกุ้งทอง 5/12', { groupId: 'Cmine' });
+  assert.match(r2, /^🎂 เพิ่มวันเกิดแล้ว 2 รายค่ะ\n• ฟาร์มปลาดี \[F5\] · 10 ม\.ค\. · คุณสมชาย\n• ร้านไม่มีเขต · 30 พ\.ย\. 🎉 วันนี้!/);
+  assert.match(r2, /⚠️ ไม่ได้เพิ่ม 2 รายการ\n• บรรทัดผิด ไม่มีวันที่ — ไม่พบวันเกิด[\s\S]*• ร้านกุ้งทอง — มีวันเกิดนี้อยู่แล้ว/);
+  assert.strictEqual(sh.data.length, 4);
+  // บอทอ่านได้ทันที
+  assert.match(bot.say('วันเกิด', { groupId: 'Cmain' }), /ร้านไม่มีเขต[\s\S]*ร้านกุ้งทอง/);
+  assert.match(bot.say('วันเกิด ม.ค.', { groupId: 'Cmain' }), /ฟาร์มปลาดี/);
+  // วิธีพิมพ์ / ลบ
+  assert.match(bot.say('เพิ่มวันเกิด', { groupId: 'Cmine' }), /^พิมพ์แบบนี้ค่ะ/);
+  assert.match(bot.say('ลบวันเกิด ร้านไม่มีเขต', { groupId: 'Cmine' }), /^🗑️ ลบวันเกิด "ร้านไม่มีเขต" แล้วค่ะ$/);
+  assert.strictEqual(sh.data.length, 3);
+  assert.match(bot.say('ลบวันเกิด กุ้ง', { groupId: 'Cmine' }), /^ไม่พบลูกค้าชื่อ "กุ้ง" ในวันเกิดค่ะ\nหมายถึง: ร้านกุ้งทอง \?/);
+  // กลุ่มอื่นพิมพ์ = แชทปกติ ไม่แก้ข้อมูล
+  assert.strictEqual(bot.say('เพิ่มวันเกิด F1 ร้านปลอม 1/1', { groupId: 'Cmain' }), null);
+  assert.strictEqual(sh.data.length, 3);
+  // ผู้ดูแลทำในแชทส่วนตัวได้
+  bot.say('เมนู', { groupId: 'Cmine', userId: 'Uboss' });
+  assert.match(dm(bot, 'เพิ่มวันเกิด F1 ร้านเหนือ 2/2', 'Uboss'), /^🎂 เพิ่มวันเกิดแล้ว 1 รายค่ะ/);
+  assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /เพิ่มวันเกิด F3 ร้านกุ้งทอง 5\/12/);
+});
+
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (มีที่ล้มเหลว)' : ''));
