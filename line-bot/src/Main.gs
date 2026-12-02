@@ -159,7 +159,7 @@ function handleEvent_(ev) {
     return;
   }
 
-  // ราคาปลา: "ราคา ปลากะพงเป็น F5 400-500 100 …" = บันทึก · "ราคาปลา" / "ราคาปลา F5" / "ราคาปลานิล" = ดูราคา
+  // ราคาปลา: "ราคา ปลากะพงเป็น F5\n400-500:100 …" = บันทึก · "ราคาปลา" / "ราคาปลา F5" / "ราคาปลานิล" = ดูราคา
   const pm = !blocked && parsePriceText_(stripped.multiline);
   if (pm) {
     const priceReply = handlePriceMessage_(pm, { userId: source.userId || '', name: lineDisplayName_(source) }, now_());
@@ -332,7 +332,7 @@ function runCommand_(p, ctx) {
       return teamLinksMessage_(['result']);
 
     case 'pricehelp':
-      return PRICE_HELP_TEXT;
+      return priceHelpMessage_();
 
     case 'remindprices': {
       if (!isControlRoom_(ctx.source)) return null;
@@ -635,7 +635,8 @@ const HELP_TEXT = [
   '🐟 ราคาปลา',
   '• ราคาปลา — ราคาทุกเขต + เขตไหนยังไม่กรอก',
   '• ราคาปลา F5 · ราคาปลานิล — ดูรายเขต / รายชนิด',
-  '• ราคา ปลากะพงเป็น F5 400-500 100 … — บันทึกราคา',
+  '• บันทึก: ราคา ปลากะพงเป็น F5',
+  '  แล้วบรรทัดละ ไซส์:ราคา เช่น 400-500:100',
   '• วิธีกรอกราคา — ตัวอย่างการพิมพ์',
   '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
