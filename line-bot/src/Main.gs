@@ -160,6 +160,12 @@ function handleEvent_(ev) {
   }
 
   // ราคาปลา: "ราคา ปลากะพงเป็น F5\n400-500:100 …" = บันทึก · "ราคาปลา" / "ราคาปลา F5" / "ราคาปลานิล" = ดูราคา
+  // ฟอร์มเขต: "ราคา F1" แล้วตามด้วย ชื่อปลา / ไซส์:ราคา หลายปลาในข้อความเดียว (คัดลอกจาก วิธีกรอกราคา)
+  const form = !blocked && parsePriceForm_(stripped.multiline);
+  if (form) {
+    lineReply_(ev.replyToken, handlePriceForm_(form, { userId: source.userId || '', name: lineDisplayName_(source) }, now_()));
+    return;
+  }
   const pm = !blocked && parsePriceText_(stripped.multiline);
   if (pm) {
     const priceReply = handlePriceMessage_(pm, { userId: source.userId || '', name: lineDisplayName_(source) }, now_());
@@ -333,6 +339,13 @@ function runCommand_(p, ctx) {
 
     case 'pricehelp':
       return priceHelpMessage_();
+
+    case 'priceform': {
+      // "วิธีกรอกราคา" = ฟอร์มพร้อมราคาล่าสุด เขตละข้อความ (F1–F5) · "วิธีกรอกราคา F3" = เขตเดียว
+      const z = p.argText ? priceZoneFromText_(p.argText) : null;
+      if (p.argText && !z) return null;
+      return priceFormMessages_(now, z ? [z.key] : null);
+    }
 
     case 'remindprices': {
       if (!isControlRoom_(ctx.source)) return null;
@@ -637,7 +650,9 @@ const HELP_TEXT = [
   '• ราคาปลา F5 · ราคาปลานิล — ดูรายเขต / รายชนิด',
   '• บันทึก: ราคา ปลากะพงเป็น F5',
   '  แล้วบรรทัดละ ไซส์:ราคา เช่น 400-500:100',
-  '• วิธีกรอกราคา — ตัวอย่างการพิมพ์',
+  '• วิธีกรอกราคา — ฟอร์มเขตละข้อความ พร้อมราคาล่าสุด',
+  '  คัดลอก แก้ตัวเลข แล้วส่ง = บันทึกราคาใหม่',
+  '• คู่มือราคาปลา — รายละเอียดการพิมพ์',
   '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',

@@ -35,7 +35,8 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
-  pricehelp: ['วิธีกรอกราคา', 'วิธีบันทึกราคา', 'วิธีกรอกราคาปลา', 'วิธีบันทึกราคาปลา'],
+  pricehelp: ['คู่มือราคา', 'คู่มือราคาปลา', 'วิธีบันทึกราคา', 'วิธีบันทึกราคาปลา'],
+  priceform: ['วิธีกรอกราคา', 'วิธีกรอกราคาปลา', 'ฟอร์มราคา', 'ฟอร์มราคาปลา', 'กรอกราคา', 'กรอกราคาปลา'],
   sendprices: ['ส่งราคาปลา', 'ส่งราคา'],
   remindprices: ['เตือนราคาปลา', 'เตือนราคา'],
   formlinks: ['ลิงก์', 'ลิงค์', 'ลิงก์ทั้งหมด', 'ลิงค์ทั้งหมด', 'แบบฟอร์ม', 'ฟอร์ม', 'ไฟล์กรอกข้อมูล'],
@@ -112,6 +113,7 @@ function parseCommand_(text) {
   if ((cmd === 'holidays' || cmd === 'delholiday') && !args.every(function (a) { return /^[\d\/,]+$/.test(a); })) return null;
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if (cmd === 'birthday' && args.length > 1) return null;
+  if (cmd === 'priceform' && args.length > 1) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
       args.length > 8) return null;
