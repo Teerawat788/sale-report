@@ -222,7 +222,7 @@ function runCommand_(p, ctx) {
   switch (p.cmd) {
     case 'help':
       return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'วันเกิด', 'ดูการเข้าพบ', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา']);
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'วันเกิด', 'ดูการเข้าพบ', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา', 'ราคาปลา']);
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -320,6 +320,9 @@ function runCommand_(p, ctx) {
     case 'resultlink':
       return teamLinksMessage_(['result']);
 
+    case 'pricelink':
+      return teamLinksMessage_(['price']);
+
     case 'frylink':
       return teamLinksMessage_(['fry']);
 
@@ -327,14 +330,14 @@ function runCommand_(p, ctx) {
       return VISIT_HELP_TEXT;
 
     case 'formlinks':
-      return teamLinksMessage_(['report', 'result', 'fry']);
+      return teamLinksMessage_(TEAM_LINK_KEYS);
 
     case 'sendformlinks': {
       if (!isControlRoom_(ctx.source)) return null;
       const sp = splitGroupArg_(p.argText);
       if (sp.error) return sp.error;
       if (sp.rest) return groupNotFoundText_(sp.rest);
-      const links = teamLinksMessage_(['report', 'result', 'fry']);
+      const links = teamLinksMessage_(TEAM_LINK_KEYS);
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
       return sendOrBroadcast_(sp, [links], 'ลิงก์ไฟล์ทีม');
     }
@@ -602,7 +605,8 @@ const HELP_TEXT = [
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
   '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
   '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ลิงก์ — รวมทั้ง 3 ลิงก์',
+  '• ราคาปลา — 4. โฟลเดอร์ราคาปลา',
+  '• ลิงก์ — รวมทุกลิงก์',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',

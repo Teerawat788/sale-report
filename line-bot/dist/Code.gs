@@ -25,6 +25,7 @@
  *  REPORT_LINK                (ไม่บังคับ) ลิงก์ 1: ไฟล์รายงานการเข้าพบลูกค้า (คำสั่ง "ดูรายงาน")
  *  RESULT_LINK                (ไม่บังคับ) ลิงก์ 2: ไฟล์กรอกผลการเลี้ยงปลา (คำสั่ง "ผลการเลี้ยง")
  *  FRY_LINK                   (ไม่บังคับ) ลิงก์ 3: ไฟล์กรอกข้อมูลลูกปลา (คำสั่ง "ข้อมูลลูกปลา") · "ลิงก์" = ทั้ง 3
+ *  PRICE_LINK                 (ไม่บังคับ) ลิงก์ 4: โฟลเดอร์ราคาปลา (คำสั่ง "ราคาปลา")
  *  VISIT_EMAIL                (ไม่บังคับ) อีเมลที่รับบันทึกการเข้าพบทุกครั้ง → Power Automate เพิ่มแถวในไฟล์ Excel
  *  DM_MEMBERS_ONLY            (ไม่บังคับ) false = ใครแอดน้องขุนศึกเป็นเพื่อนก็คุยส่วนตัวได้ (ค่าเริ่มต้น: เฉพาะคนที่อยู่ในกลุ่มที่มีน้องขุนศึก)
  *  ADMIN_USER_IDS             (ไม่บังคับ) userId ผู้ดูแลเพิ่มเติม คั่นด้วย , (ปกติบอทจำเองจากคนที่พิมพ์ในห้องสั่งการ → ADMIN_USERS)
@@ -191,6 +192,7 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
+  pricelink: ['ราคาปลา', 'ไฟล์ราคาปลา', 'ลิงก์ราคาปลา', 'ลิงค์ราคาปลา', 'โฟลเดอร์ราคาปลา'],
   formlinks: ['ลิงก์', 'ลิงค์', 'ลิงก์ทั้งหมด', 'ลิงค์ทั้งหมด', 'แบบฟอร์ม', 'ฟอร์ม', 'ไฟล์กรอกข้อมูล'],
   sendformlinks: ['ส่งลิงก์', 'ส่งลิงค์', 'ส่งแบบฟอร์ม'],
   groups: ['กลุ่ม', 'กลุ่มทั้งหมด', 'รายชื่อกลุ่ม', 'โควตา', 'โควต้า'],
@@ -206,7 +208,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricelink', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -4654,7 +4656,10 @@ const TEAM_LINKS = [
     note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/ },
   { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
     note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/ },
+  { key: 'price', prop: 'PRICE_LINK', icon: '💰', label: 'ราคาปลา', cmd: 'ราคาปลา', folder: true,
+    note: 'โฟลเดอร์ราคาปลา บน OneDrive' },
 ];
+const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
 
 /**
@@ -4719,7 +4724,7 @@ function teamLinksMessage_(keys) {
     block.push(fxText_(l.note, { size: multi ? 'xs' : 'sm', color: FX.sub, wrap: true }));
     if (l.url) {
       block.push({ type: 'button', style: 'primary', height: 'sm', color: FX.band, margin: 'md',
-        action: { type: 'uri', label: 'เปิดไฟล์', uri: l.url } });
+        action: { type: 'uri', label: l.folder ? 'เปิดโฟลเดอร์' : 'เปิดไฟล์', uri: l.url } });
     } else {
       block.push(fxText_('ยังไม่ได้ตั้งลิงก์ (' + l.prop + ')', { size: 'xs', color: FX.muted, margin: 'sm' }));
     }
@@ -4732,7 +4737,7 @@ function teamLinksMessage_(keys) {
     title: title,
     lines: ['ไฟล์บน OneDrive บริษัท · ทีมปลา TFM'],
     body: body,
-    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi ? '' : onlyReport
+    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi || items[0].folder ? '' : onlyReport
       ? ' · บันทึกเพิ่ม: พิมพ์ เข้าพบ / ติดตาม ในกลุ่ม'
       : ' · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด'),
   }));
@@ -5672,7 +5677,7 @@ function runCommand_(p, ctx) {
   switch (p.cmd) {
     case 'help':
       return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'วันเกิด', 'ดูการเข้าพบ', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา']);
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'วันเกิด', 'ดูการเข้าพบ', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา', 'ราคาปลา']);
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -5770,6 +5775,9 @@ function runCommand_(p, ctx) {
     case 'resultlink':
       return teamLinksMessage_(['result']);
 
+    case 'pricelink':
+      return teamLinksMessage_(['price']);
+
     case 'frylink':
       return teamLinksMessage_(['fry']);
 
@@ -5777,14 +5785,14 @@ function runCommand_(p, ctx) {
       return VISIT_HELP_TEXT;
 
     case 'formlinks':
-      return teamLinksMessage_(['report', 'result', 'fry']);
+      return teamLinksMessage_(TEAM_LINK_KEYS);
 
     case 'sendformlinks': {
       if (!isControlRoom_(ctx.source)) return null;
       const sp = splitGroupArg_(p.argText);
       if (sp.error) return sp.error;
       if (sp.rest) return groupNotFoundText_(sp.rest);
-      const links = teamLinksMessage_(['report', 'result', 'fry']);
+      const links = teamLinksMessage_(TEAM_LINK_KEYS);
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
       return sendOrBroadcast_(sp, [links], 'ลิงก์ไฟล์ทีม');
     }
@@ -6052,7 +6060,8 @@ const HELP_TEXT = [
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
   '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
   '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ลิงก์ — รวมทั้ง 3 ลิงก์',
+  '• ราคาปลา — 4. โฟลเดอร์ราคาปลา',
+  '• ลิงก์ — รวมทุกลิงก์',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
