@@ -106,6 +106,12 @@ function runReminders_(now) {
     }
     if (cleanText_(v[6]) === todayKey) continue;
     sh.getRange(i + 1, 7).setValue(todayKey);
+    // {ราคาปลาขาด} = สรุปเขตที่ยังไม่กรอกราคาปลาสัปดาห์นี้ (ครบแล้วไม่ส่ง)
+    if (/^\{ราคาปลา(ขาด)?\}$/.test(text)) {
+      const miss = priceMissingText_(now);
+      if (miss) due.push(miss);
+      continue;
+    }
     due.push(text);
   }
   if (due.length) {

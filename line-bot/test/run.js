@@ -1429,7 +1429,7 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   ['ไฟล์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา'].forEach((c) => assert.deepStrictEqual(uris(replyOf(bot, c).m), uris(f.m), c));
 
   // ราคาปลา = ลิงก์โฟลเดอร์ (ปุ่ม "เปิดโฟลเดอร์")
-  assert.match(bot.say('ราคาปลา'), /^ยังไม่ได้ตั้งลิงก์ "ราคาปลา" ค่ะ\n\(ผู้ดูแลใส่ PRICE_LINK/);
+  assert.match(bot.say('ไฟล์ราคาปลา'), /^ยังไม่ได้ตั้งลิงก์ "ราคาปลา" ค่ะ\n\(ผู้ดูแลใส่ PRICE_LINK/);
   // ลิงก์ = ทุกลิงก์ที่ตั้งไว้ ตามลำดับ (ยังไม่ตั้งราคาปลา → ขึ้นว่ายังไม่ได้ตั้ง)
   const all = replyOf(bot, 'ลิงก์');
   assert.strictEqual(btns(all.m), 3);
@@ -1450,10 +1450,10 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   ['ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา', 'ราคาปลา'].forEach((c) => assert.ok(qr.indexOf(c) >= 0, c));
   // ตั้ง PRICE_LINK แล้ว
   bot.props.PRICE_LINK = 'https://x-my.sharepoint.com/:f:/g/personal/u_x_com/EPrice?e=1';
-  const pr = replyOf(bot, 'ราคาปลา');
+  const pr = replyOf(bot, 'ไฟล์ราคาปลา');
   assert.deepStrictEqual(uris(pr.m), ['https://x-my.sharepoint.com/:f:/g/personal/u_x_com/EPrice?e=1']);
   assert.match(pr.t, /^💰 ราคาปลา\nไฟล์บน OneDrive[\s\S]*▸ เปิดโฟลเดอร์/);
-  ['โฟลเดอร์ราคาปลา', 'ไฟล์ราคาปลา'].forEach((c) => assert.deepStrictEqual(uris(replyOf(bot, c).m), uris(pr.m), c));
+  ['โฟลเดอร์ราคาปลา', 'ลิงก์ราคาปลา'].forEach((c) => assert.deepStrictEqual(uris(replyOf(bot, c).m), uris(pr.m), c));
   assert.strictEqual(btns(replyOf(bot, 'ลิงก์').m), 4);
   assert.strictEqual(bot.say('ราคาปลาวันนี้เท่าไหร่'), null, 'แชทปกติไม่ตอบ');
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /ส่งลิงก์/);
@@ -2030,6 +2030,205 @@ test('เพิ่มวันเกิดลูกค้าจากห้อ�
   bot.say('เมนู', { groupId: 'Cmine', userId: 'Uboss' });
   assert.match(dm(bot, 'เพิ่มวันเกิด F1 ร้านเหนือ 2/2', 'Uboss'), /^🎂 เพิ่มวันเกิดแล้ว 1 รายค่ะ/);
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /เพิ่มวันเกิด F3 ร้านกุ้งทอง 5\/12/);
+});
+
+// ---------- ราคาปลา ----------
+const PRICE_HEAD = ['Key', 'Fish', 'Year', 'Month Number', 'Month', 'Zone', 'Size', 'Week', 'Price', 'Updated At', 'Updated By'];
+function priceRow(fish, y, m, zone, size, w, price) {
+  return [[fish, y, m, zone, size, w].join('||'), fish, y, m, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1],
+    zone, size, w, price, new Date(y, m - 1, w * 7, 9), 'ทีมทดสอบ'];
+}
+/** ไฟล์ตัวอย่าง (สมมติ): ชีตแรกว่าง ข้อมูลอยู่ชีต Records เหมือนไฟล์จริง */
+function priceFile() {
+  const rows = [PRICE_HEAD];
+  [3, 4].forEach((w) => {
+    ['400-500 g', '500-600 g', '2 kg'].forEach((sz, i) => rows.push(priceRow('Seabass', 2026, 11, 'South', sz, w, 95 + i * 10 + (w - 3) * 5)));
+    ['400-500 g', '500-600 g'].forEach((sz) => rows.push(priceRow('Seabass', 2026, 11, 'Central', sz, w, 88)));
+    ['600-700 g', '700-800 g'].forEach((sz) => rows.push(priceRow('Tilapia', 2026, 11, 'North', sz, w, 58)));
+    ['3 p/kg', '4 p/kg'].forEach((sz) => rows.push(priceRow('Frog', 2026, 11, 'South', sz, w, 60)));
+    rows.push(priceRow('Seabass', 2026, 11, 'West', '500-600 g', w, 95));
+  });
+  rows.push(['', '', '', '', '', '', '', '', '', '', '']);
+  return { sheets: [[['']], rows] };
+}
+function priceBot(now) {
+  const bot = createBot({ now: now || D(2026, 12, 2, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x' } });
+  bot.sendFile('Fish_Price_Record.xlsx', priceFile(), { groupId: 'Cmine' });
+  return bot;
+}
+
+test('ราคาปลา: อ่านข้อความ "ราคา ปลา เขต ไซส์ ราคา" หลายแบบ · แชทปกติไม่นับ', () => {
+  const { ctx } = createBot();
+  const p = (t) => JSON.parse(JSON.stringify(ctx.parsePriceText_(t)));
+  let r = p('ราคา ปลากะพง F5\n400-500 100\n500-600 = 105 บาท\n1.1-2 120\n2kg 135');
+  assert.strictEqual(r.fish.key, 'Seabass');
+  assert.strictEqual(r.zone.key, 'South');
+  assert.deepStrictEqual(r.pairs, [{ raw: '400-500', price: 100 }, { raw: '500-600', price: 105 }, { raw: '1.1-2', price: 120 }, { raw: '2kg', price: 135 }]);
+  assert.strictEqual(r.leftover, '');
+  r = p('ราคาปลานิลF1 600-700 58 700-800:60');
+  assert.deepStrictEqual([r.fish.key, r.zone.key, r.pairs.length], ['Tilapia', 'North', 2]);
+  r = p('ราคา กบ ใต้ 3ตัว 50 4 ตัว/กก 52');
+  assert.deepStrictEqual([r.fish.key, r.zone.key, r.pairs.map((x) => x.raw)], ['Frog', 'South', ['3ตัว', '4 ตัว/กก']]);
+  r = p('ราคา ปลานิลบ่อดิน ภาคอีสาน ทุกไซส์ 45');
+  assert.deepStrictEqual([r.fish.key, r.zone.key, r.pairs[0].raw], ['Pond Tilapia', 'Northeast', 'ทุกไซส์']);
+  r = p('ราคา ปลากะพง เขต F5 สัปดาห์ 4 พ.ย. 69 ๔๐๐-๕๐๐ ๙๕');
+  assert.deepStrictEqual([r.zone.key, r.week, r.month, r.year, r.pairs[0].price], ['South', 4, 11, 2026, 95]);
+  r = p('ราคาปลา F5');
+  assert.deepStrictEqual([r.fish, r.zone.key, r.pairs.length], [null, 'South', 0]);
+  assert.strictEqual(p('ราคาปลา').fish, null);
+  ['ราคาปลาวันนี้เป็นไง', 'ราคาดีมาก', 'ราคานิลเริ่มลง', 'ราคา', 'ราคาขึ้นอีกแล้ว'].forEach((t) => assert.strictEqual(ctx.parsePriceText_(t), null, t));
+  const c = (f, s) => ctx.canonPriceSize_(f, s);
+  assert.deepStrictEqual(['400-500', '400 - 500 g', '4-5ขีด', '0.4-0.5kg', '900-1000', '1.1-2', '1-2 กก', '1100-2000', '2kg', '2 โล', '2', '6kg'].map((s) => c('Seabass', s)),
+    ['400-500 g', '400-500 g', '400-500 g', '400-500 g', '900-1000 g', '1.1-2 kg', '1.1-2 kg', '1.1-2 kg', '2 kg', '2 kg', '2 kg', '6 kg']);
+  assert.deepStrictEqual(['2', '3ตัว', '4 ตัว/กก', '5p/kg', 'ทุกไซส์'].map((s) => c('Frog', s)), ['2 p/kg', '3 p/kg', '4 p/kg', '5 p/kg', 'ALL']);
+  assert.deepStrictEqual(['350-450', '2.5kg', '400-600', 'abc'].map((s) => c('Seabass', s)), [null, null, null, null]);
+});
+
+test('ราคาปลา: ส่งไฟล์ Fish_Price_Record.xlsx ในห้องสั่งการ → นำเข้า (ชีตที่ 2) · ส่งซ้ำ = อัปเดต ไม่ซ้ำ · ไม่ใช่ไฟล์ยอดขาย', () => {
+  const bot = createBot({ now: D(2026, 12, 2, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x' } });
+  const n0 = bot.lineCalls.length;
+  const r = bot.sendFile('Fish_Price_Record.xlsx', priceFile(), { groupId: 'Cmine' });
+  assert.match(r, /^✅ นำเข้าราคาปลาแล้วค่ะ\n📋 20 แถว \(ใหม่ 20 · อัปเดต 0\)\n🐟 ปลา 3 ชนิด · 📍 4 เขต\n📅 ข้อมูลล่าสุด สัปดาห์ 4 · พ\.ย\. 69\n\nดูราคา: พิมพ์ ราคาปลา\n🐟 ราคาปลา\n/);
+  const msgs = bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply')).body.messages;
+  assert.ok(msgs.length >= 2 && msgs[1].type === 'flex', 'ตามด้วยการ์ดราคาปลา');
+  const sh = bot.sheets['ราคาปลา'];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sh.data[0])), PRICE_HEAD);
+  assert.strictEqual(sh.data.length, 21);
+  assert.strictEqual(sh.data[1][0], 'Seabass||2026||11||South||400-500 g||3');
+  assert.ok(bot.driveFiles.every((f) => f.trashed || !/Fish_Price/.test(f.name)), 'ไม่เก็บไว้ให้ตัวนำเข้ายอดขายหยิบไปอ่าน');
+  assert.strictEqual(bot.sheets.SalesMTD, undefined, 'ไม่ใช่ยอดขาย');
+  assert.match(bot.sendFile('Fish_Price_Record.xlsx', priceFile(), { groupId: 'Cmine' }), /📋 20 แถว \(ใหม่ 0 · อัปเดต 20\)/);
+  assert.strictEqual(sh.data.length, 21);
+});
+
+test('ราคาปลา: บันทึกจากแชท → แท็บราคาปลา (Key เดียวกับไฟล์) · ▲▼ เทียบครั้งก่อน · พิมพ์ซ้ำ = แก้ · ส่งอีเมล PRICE_EMAIL', () => {
+  const bot = priceBot();
+  bot.props.PRICE_EMAIL = 'price@example.com';
+  const n0 = bot.lineCalls.length;
+  const ack = bot.say('ราคา ปลากะพง F5\n400-500 100\n500-600 = 110\n2kg 120', { groupId: 'Cmain', userId: 'U1' });
+  assert.strictEqual(bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply')).body.messages[0].type, 'flex');
+  // ครั้งก่อน (สัปดาห์ 4 พ.ย.): 400-500 = 100 · 500-600 = 110 · 2 kg = 120
+  assert.match(ack, /^✅ บันทึกราคาปลากะพง\nF5 ใต้ · สัปดาห์ 1 · ธ\.ค\. 69\n👤 ผู้ทดสอบ · บาท\/กก\./);
+  assert.match(ack, /ขนาด · ราคา · ครั้งก่อน\n400-500 g · 100 · 100\n500-600 g · 110 · 110\n2 kg · 120 · 120/);
+  assert.match(ack, /⚠️ F5 ใต้ ยังขาดสัปดาห์นี้: กบ/);
+  const sh = bot.sheets['ราคาปลา'];
+  const last = sh.data[sh.data.length - 1];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(last.slice(0, 9).concat([last[10]]))),
+    ['Seabass||2026||12||South||2 kg||1', 'Seabass', 2026, 12, 'Dec', 'South', '2 kg', 1, 120, 'ผู้ทดสอบ']);
+  assert.ok(last[9] instanceof bot.ctx.Date || typeof last[9].getTime === 'function');
+  assert.strictEqual(sh.data.length, 24);
+  // อีเมลให้ Power Automate (1 ฉบับต่อข้อความ)
+  assert.strictEqual(bot.mails.length, 1);
+  assert.strictEqual(bot.mails[0].subject, 'NKS-PRICE Seabass South 2026-12 W1');
+  const rows = JSON.parse(bot.mails[0].body).rows;
+  assert.strictEqual(rows.length, 3);
+  assert.deepStrictEqual(Object.keys(rows[0]), ['Key', 'Fish', 'Year', 'MonthNumber', 'Month', 'Zone', 'Size', 'Week', 'Price', 'UpdatedAt', 'UpdatedBy']);
+  // แก้ราคา: key เดิม → อัปเดตแถวเดิม ไม่เพิ่มแถว · ▲▼
+  const fix = bot.say('ราคา ปลากะพง F5 400-500 105 500-600 100', { groupId: 'Cmain' });
+  assert.match(fix, /400-500 g · 105▲ · 100\n500-600 g · 100▼ · 110/);
+  assert.strictEqual(sh.data.length, 24);
+  // ทุกไซส์ · กบใต้ครบ → เขตนี้ครบ
+  assert.match(bot.say('ราคา กบ ใต้ ทุกไซส์ 62', { groupId: 'Cmain' }), /2 p\/kg · 62 · -\n3 p\/kg · 62▲ · 60\n4 p\/kg · 62▲ · 60\n5 p\/kg · 62 · -[\s\S]*✅ F5 ใต้ กรอกครบทุกชนิดที่กรอกประจำแล้ว/);
+});
+
+test('ราคาปลา: เขตไม่ระบุ (ใช้เขตประจำ/ถาม) · ไซส์ผิด · ไม่ระบุปลา · ย้อนหลัง/อนาคต · ลืมไซส์', () => {
+  const bot = priceBot();
+  assert.match(bot.say('ราคา ปลานิล 600-700 60', { groupId: 'Cmain', userId: 'Unew' }), /^❓ ราคานี้ของเขตไหนคะ\? พิมพ์ใหม่ใส่เขตด้วย เช่น\nราคา ปลานิล F5 600-700 60/);
+  bot.props.USER_ZONES = JSON.stringify({ Uf1: 'F1' });
+  assert.match(bot.say('ราคา ปลานิล 600-700 60', { groupId: 'Cmain', userId: 'Uf1' }), /F1 เหนือ \(เขตประจำของคุณ\) · สัปดาห์ 1/);
+  const bad = bot.say('ราคา ปลานิล F1 3kg 100 800-900 70 350-450 60', { groupId: 'Cmain' });
+  assert.match(bad, /800-900 g · 70/);
+  assert.match(bad, /⚠️ ไม่ได้บันทึก: 3kg — ปลานิลไม่มีไซส์ 3 kg · 350-450 — ไม่รู้จักไซส์นี้/);
+  assert.match(bot.say('ราคา ปลานิล F1 3kg 100', { groupId: 'Cmain' }), /^⚠️ ยังไม่ได้บันทึกค่ะ\n• 3kg — ปลานิลไม่มีไซส์ 3 kg\nไซส์ปลานิล: 400-500 g · 500-600 g/);
+  assert.match(bot.say('ราคา F5 400-500 100', { groupId: 'Cmain' }), /^ระบุชนิดปลาด้วยค่ะ/);
+  assert.match(bot.say('ราคา ปลานิล F1 58', { groupId: 'Cmain' }), /^ระบุไซส์คู่กับราคาด้วยค่ะ/);
+  assert.match(bot.say('ราคา ปลากะพง F5 สัปดาห์ 3 400-500 99', { groupId: 'Cmain' }), /^ยังไม่ถึงสัปดาห์ 3 · ธ\.ค\. 69ค่ะ/);
+  assert.match(bot.say('ราคา ปลากะพง F5 พ.ย. 400-500 99', { groupId: 'Cmain' }), /^บันทึกย้อนหลังต้องระบุสัปดาห์ด้วยค่ะ/);
+  const back = bot.say('ราคา ปลากะพง F5 สัปดาห์ 2 พ.ย. 400-500 90', { groupId: 'Cmain' });
+  assert.match(back, /F5 ใต้ · สัปดาห์ 2 · พ\.ย\. 69/);
+  assert.ok(bot.sheets['ราคาปลา'].data.some((r) => r[0] === 'Seabass||2026||11||South||400-500 g||2'));
+  assert.doesNotMatch(back, /ยังขาดสัปดาห์นี้/, 'บันทึกย้อนหลังไม่บอกสถานะสัปดาห์นี้');
+  // หลายเขต/หลายปลาในข้อความเดียว → ไม่บันทึก · สัปดาห์ผิด
+  const rowsBefore = bot.sheets['ราคาปลา'].data.length;
+  assert.match(bot.say('ราคา นิล F1 600-700 58 นิล F2 600-700 60', { groupId: 'Cmain' }), /^⚠️ ยังไม่ได้บันทึกค่ะ — พิมพ์ทีละชนิดปลา ทีละเขต/);
+  assert.match(bot.say('ราคา ปลานิล F1 600-700 58 F2 600-700 60', { groupId: 'Cmain' }), /^⚠️ ยังไม่ได้บันทึกค่ะ — พิมพ์ทีละชนิดปลา/);
+  assert.match(bot.say('ราคา ปลากะพง F5 สัปดาห์ 9 400-500 100', { groupId: 'Cmain' }), /^สัปดาห์ใส่ได้ 1–4 ค่ะ/);
+  assert.strictEqual(bot.sheets['ราคาปลา'].data.length, rowsBefore);
+  // แชทที่ขึ้นต้นด้วยราคา → เงียบ
+  ['ราคาปลาตกมาก', 'ราคาปลานิลตกมาก', 'ราคา ปลานิล ตกมากเลยช่วงนี้'].forEach((t) => assert.strictEqual(bot.say(t, { groupId: 'Cmain' }), null, t));
+});
+
+test('ราคาปลา: "ราคาปลา" การ์ดแบบยอดขาย + เขตไหนยังไม่กรอก/ขาดตัวไหน · "ราคาปลา F5" · "ราคาปลานิล" · แชทส่วนตัว', () => {
+  const bot = priceBot();
+  bot.say('ราคา ปลากะพง F5 400-500 100 500-600 110 2kg 120', { groupId: 'Cmain' });
+  bot.say('ราคา ปลานิล เหนือ 600-700 60', { groupId: 'Cmain' });
+  const n0 = bot.lineCalls.length;
+  const board = bot.say('ราคาปลา', { groupId: 'Cmain' });
+  const msgs = bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply')).body.messages;
+  assert.ok(msgs.length >= 2 && msgs.every((m) => m.type === 'flex'));
+  assert.match(board, /^🐟 ราคาปลา\nสัปดาห์ 1 · ธ\.ค\. 69 · อัปเดตล่าสุด พ\. 2 ธ\.ค\. 09:00/);
+  assert.match(board, /กรอกครบ · 1\/4 เขต/);
+  assert.match(board, /เขต · ปลา · ยังขาด\nF1 เหนือ · 1\/1 · ✅ ครบ\nF4 กลาง · 0\/1 · ❌ ยังไม่กรอก\nF5 ใต้ · 1\/2 · กบ\nตะวันตก · 0\/1 · ❌ ยังไม่กรอก/);
+  assert.match(board, /❌ ยังไม่กรอกเลย: F4 กลาง, ตะวันตก/);
+  // ตารางราคา: ปลากะพง เขต F4 F5 ตต. · สัปดาห์นี้ตัวหนา/▲▼ · เก่าสีเทา
+  assert.match(board, /🐟 ปลากะพง\nขนาด · F4 · F5 · ตต\.\n400-500 g · 88 · 100 · -\n500-600 g · 88 · 110 · 95\n2 kg · - · 120 · -/);
+  assert.match(board, /🐟 ปลานิล\nขนาด · F1\n600-700 g · 60▲\n700-800 g · 58/);
+  const cellOf = (m, text) => JSON.stringify(m).includes('"text":"' + text + '"');
+  assert.ok(cellOf(msgs[1], '100'), 'ราคาสัปดาห์นี้');
+  // รายเขต
+  const z = bot.say('ราคาปลา F5', { groupId: 'Cmain' });
+  assert.match(z, /^🐟 ราคาปลา · F5 ใต้\nสัปดาห์ 1 · ธ\.ค\. 69 · บาท\/กก\.\n\n⚠️ ยังขาด 1 ชนิด\nยังขาด: กบ/);
+  assert.match(z, /🐟 ปลากะพง\nขนาด · สัปดาห์นี้ · ครั้งก่อน\n400-500 g · 100 · 100/);
+  assert.match(z, /🐟 กบ — ยังไม่กรอกสัปดาห์นี้\nขนาด · สัปดาห์นี้ · ครั้งก่อน\n3 p\/kg · - · 60/);
+  assert.strictEqual(bot.say('ราคา ใต้', { groupId: 'Cmain' }), z);
+  assert.match(bot.say('ราคา กบ F5', { groupId: 'Cmain' }), /^🐟 ราคาปลา · F5 ใต้[\s\S]*🐟 กบ — ยังไม่กรอกสัปดาห์นี้/);
+  assert.doesNotMatch(bot.say('ราคา กบ F5', { groupId: 'Cmain' }), /ปลากะพง\n/);
+  // รายชนิด
+  const f = bot.say('ราคาปลากะพง', { groupId: 'Cmain' });
+  assert.match(f, /^🐟 ปลากะพง · ราคาทุกเขต\nสัปดาห์ 1 · ธ\.ค\. 69 · บาท\/กก\.\n\n⚠️ ยังไม่กรอก: F4 กลาง, ตะวันตก/);
+  assert.match(bot.say('ราคาปลานิล', { groupId: 'Cmain' }), /✅ ทุกเขตกรอกแล้ว/);
+  // แชทส่วนตัว + วิธีกรอก
+  assert.strictEqual(dm(bot, 'ราคาปลา F5'), z);
+  assert.match(bot.say('วิธีกรอกราคา', { groupId: 'Cmain' }), /^🐟 วิธีบันทึกราคาปลา[\s\S]*ราคา ปลากะพง F5\n400-500 100[\s\S]*กบ · ดุก · สลิด: 2ตัว 3ตัว 4ตัว 5ตัว/);
+  assert.match(bot.say('เมนู', { groupId: 'Cmain' }), /🐟 ราคาปลา\n• ราคาปลา — ราคาทุกเขต \+ เขตไหนยังไม่กรอก/);
+  // ยังไม่มีข้อมูล
+  const empty = createBot({ now: D(2026, 12, 2, 9) });
+  assert.match(empty.say('ราคาปลา'), /^ยังไม่มีข้อมูลราคาปลาค่ะ/);
+});
+
+test('ราคาปลา: ห้องสั่งการ ส่งราคาปลา / เตือนราคาปลา (ทุกกลุ่มหรือกลุ่มเดียว) · แท็บแจ้งเตือน {ราคาปลาขาด} · ครบแล้วไม่เตือน', () => {
+  const bot = priceBot();
+  bot.say('เมนู', { groupId: 'Cmain' });
+  bot.say('เมนู', { groupId: 'Cf5' });
+  bot.say('ราคา ปลากะพง F5 400-500 100', { groupId: 'Cmain' });
+  let n0 = bot.pushes().length;
+  assert.match(bot.say('ส่งราคาปลา', { groupId: 'Cmine' }), /^✅ ส่งราคาปลาเข้า 2 กลุ่มแล้วค่ะ/);
+  assert.deepStrictEqual(bot.pushes().slice(n0).map((p) => p.body.to), ['Cmain', 'Cf5']);
+  assert.ok(bot.pushes()[n0].body.messages.length >= 2);
+  const miss = bot.ctx.priceMissingText_(D(2026, 12, 2, 9));
+  assert.match(miss, /^🐟 ราคาปลา สัปดาห์ 1 · ธ\.ค\. 69 ยังไม่ครบค่ะ\n❌ ยังไม่กรอก: F1 เหนือ, F4 กลาง, ตะวันตก\n⚠️ กรอกแล้วแต่ยังขาด\n• F5 ใต้ ขาด: กบ\n\nกรอก: ราคา ปลากะพง F5/);
+  n0 = bot.pushes().length;
+  assert.match(bot.say('เตือนราคาปลา', { groupId: 'Cmine' }), /^✅ ส่งเตือนราคาปลาเข้า 2 กลุ่มแล้วค่ะ/);
+  assert.strictEqual(bot.pushTexts()[n0], miss);
+  assert.match(bot.say('เตือนราคาปลา กลุ่ม 2', { groupId: 'Cmine' }), /เข้ากลุ่ม/);
+  assert.strictEqual(bot.say('เตือนราคาปลา', { groupId: 'Cmain' }), null, 'เฉพาะห้องสั่งการ');
+  // แท็บแจ้งเตือน: พฤ 15:00 {ราคาปลาขาด}
+  bot.ctx.setupReminders();
+  bot.sheets['แจ้งเตือน'].appendRow(['พฤ', '15:00', '{ราคาปลาขาด}', 1, '', true, '']);
+  bot.setNow(D(2026, 12, 3, 15, 2));
+  n0 = bot.pushes().length;
+  bot.ctx.tick();
+  assert.match(bot.pushTexts()[n0], /^🐟 ราคาปลา สัปดาห์ 1 · ธ\.ค\. 69 ยังไม่ครบค่ะ/);
+  // กรอกครบทุกเขตแล้ว → ไม่เตือน
+  ['ราคา ปลานิล F1 600-700 58', 'ราคา ปลากะพง F4 400-500 88', 'ราคา กบ F5 3ตัว 60', 'ราคา ปลากะพง ตะวันตก 500-600 95']
+    .forEach((t) => bot.say(t, { groupId: 'Cmain' }));
+  assert.strictEqual(bot.ctx.priceMissingText_(D(2026, 12, 3, 16)), '');
+  assert.match(bot.say('เตือนราคาปลา', { groupId: 'Cmine' }), /^✅ ราคาปลาสัปดาห์นี้กรอกครบทุกเขตแล้วค่ะ/);
+  bot.setNow(D(2026, 12, 10, 15, 2));
+  bot.sheets['แจ้งเตือน'].data.forEach((r) => { if (r[2] === '{ราคาปลาขาด}') r[6] = ''; });
+  n0 = bot.pushes().length;
+  bot.ctx.tick();
+  assert.match(bot.pushTexts()[n0] || '', /สัปดาห์ 2 · ธ\.ค\. 69 ยังไม่ครบค่ะ/, 'สัปดาห์ใหม่ เริ่มนับใหม่');
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (มีที่ล้มเหลว)' : ''));

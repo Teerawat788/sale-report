@@ -6,7 +6,7 @@ const { checkFlexMessage } = require('./flexcheck');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDER = ['Config', 'Util', 'Parser', 'Line', 'Flex', 'Store', 'Tasks', 'Weekly',
-  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Groups', 'Schedule', 'Main'];
+  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Groups', 'Schedule', 'Main'];
 
 function makeSheet(name) {
   const data = [];
@@ -118,7 +118,8 @@ const folderObj = () => ctx.DriveApp._folder();
       openById: (id) => {
         const f = driveFiles.find((x) => x.id === id);
         if (!f) return ss;
-        return { getSheets: () => [{ getDataRange: () => ({ getValues: () => f.content.map((r) => r.slice()) }) }] };
+        const tables = f.content && f.content.sheets ? f.content.sheets : [f.content];
+        return { getSheets: () => tables.map((t) => ({ getDataRange: () => ({ getValues: () => t.map((r) => r.slice()) }) })) };
       },
     },
     DriveApp: {

@@ -35,7 +35,10 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
-  pricelink: ['ราคาปลา', 'ไฟล์ราคาปลา', 'ลิงก์ราคาปลา', 'ลิงค์ราคาปลา', 'โฟลเดอร์ราคาปลา'],
+  pricelink: ['ไฟล์ราคาปลา', 'ลิงก์ราคาปลา', 'ลิงค์ราคาปลา', 'โฟลเดอร์ราคาปลา'],
+  pricehelp: ['วิธีกรอกราคา', 'วิธีบันทึกราคา', 'วิธีกรอกราคาปลา', 'วิธีบันทึกราคาปลา'],
+  sendprices: ['ส่งราคาปลา', 'ส่งราคา'],
+  remindprices: ['เตือนราคาปลา', 'เตือนราคา'],
   formlinks: ['ลิงก์', 'ลิงค์', 'ลิงก์ทั้งหมด', 'ลิงค์ทั้งหมด', 'แบบฟอร์ม', 'ฟอร์ม', 'ไฟล์กรอกข้อมูล'],
   sendformlinks: ['ส่งลิงก์', 'ส่งลิงค์', 'ส่งแบบฟอร์ม'],
   groups: ['กลุ่ม', 'กลุ่มทั้งหมด', 'รายชื่อกลุ่ม', 'โควตา', 'โควต้า'],
@@ -51,7 +54,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricelink', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricelink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -111,7 +114,8 @@ function parseCommand_(text) {
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if (cmd === 'birthday' && args.length > 1) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
-  if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp') && args.length > 8) return null;
+  if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
+      args.length > 8) return null;
   if (cmd === 'importsales' && (args.length > 1 || (args.length && !/^\d{1,2}[\/-]\d{1,2}([\/-]\d{2,4})?$/.test(args[0])))) return null;
   if ((cmd === 'done' || cmd === 'deltask' || cmd === 'weeklydone' || cmd === 'delweekly') &&
       !(args.length && args.every(function (a) { return /^#?\d+$/.test(a); }))) return null;
