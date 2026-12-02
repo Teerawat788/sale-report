@@ -727,8 +727,8 @@ test('กลุ่มอัปโหลด: ส่งไฟล์ในกลุ
   assert.strictEqual(bot.pushes().length, 0);
   assert.match(bot.say('ยอดขาย'), /ทำได้ · 504\.3/);
   assert.match(bot.say('ยอดขาย', { groupId: 'Cmine' }), /ทำได้ · 504\.3/);
-  assert.match(bot.say('ยอดขาย', { groupId: 'Cstranger' }), /ทำได้ · 504\.3/);
-  assert.strictEqual(bot.sendFile('data_24.xlsx', zoneTable(1, 1), { groupId: 'Cstranger' }), null);
+  assert.match(bot.say('ยอดขาย', { groupId: 'Cstranger' }), /^⛔ ไม่อนุญาตให้ใช้น้องขุนศึกในกลุ่มนี้ค่ะ/, 'กลุ่มที่ไม่อนุญาต ไม่เห็นยอด');
+  assert.match(bot.sendFile('data_24.xlsx', zoneTable(1, 1), { groupId: 'Cstranger' }), /^⛔/);
 });
 
 test('แจ้งเตือนตามวัน: เสาร์ 16:00 ทุกสัปดาห์, ศุกร์เว้นศุกร์ 7:00 เริ่ม 4/12/69', () => {
@@ -849,8 +849,9 @@ test('ห้องสั่งการ: ประกาศ / ส่งยอด
   // ในกลุ่มหลักหรือกลุ่มอื่น คำเหล่านี้เป็นแชทปกติ บอทเงียบ
   assert.strictEqual(bot.say('ส่งยอด', { groupId: 'Cmain' }), null);
   assert.strictEqual(bot.say('ประกาศ ทดสอบ', { groupId: 'Cmain' }), null);
-  assert.strictEqual(bot.say('ประกาศ ทดสอบ', { groupId: 'Cstranger' }), null);
-  assert.strictEqual(bot.pushes().length, 4);
+  assert.match(bot.say('ประกาศ ทดสอบ', { groupId: 'Cstranger' }), /^⛔ ไม่อนุญาต/, 'กลุ่มที่ไม่อนุญาต: แจ้งแล้วออก');
+  assert.strictEqual(bot.pushes().length, 5);
+  assert.match(bot.pushTexts()[4], /^🚨 มีการเพิ่มน้องขุนศึกเข้ากลุ่มที่ไม่ได้รับอนุญาต/, 'แจ้งห้องสั่งการ');
 });
 
 test('ย้ายกลุ่ม: กลุ่มหลักเดิม → กลุ่มอัปโหลด (ยืนยัน) แล้วลงทะเบียนกลุ่มใหญ่', () => {
@@ -1569,7 +1570,7 @@ test('ข้อความเช้าส่งทุกกลุ่มที�
   assert.match(bot.say('ไม่รับข้อความเช้า', { groupId: 'Cother' }), /^🔕 กลุ่มนี้จะไม่ได้รับข้อความที่น้องขุนศึกส่งเองแล้วค่ะ \(ข้อความเช้า · ส่งยอด · ประกาศ · แจ้งเตือน\)\n\(อยากได้อีก พิมพ์: รับข้อความเช้า\)/);
   assert.match(bot.say('ไม่รับข้อความเช้า', { groupId: 'Cmain' }), /กลุ่มหลักได้รับข้อความเช้าเสมอค่ะ/);
   assert.strictEqual(bot.say('ไม่รับข้อความเช้า เพราะอะไร', { groupId: 'Cf3' }), null);
-  assert.strictEqual(bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'user', userId: 'U9' }, message: { type: 'text', id: 'c', text: 'ไม่รับข้อความเช้า' } }), null);
+  assert.match(bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'user', userId: 'U9' }, message: { type: 'text', id: 'c', text: 'ไม่รับข้อความเช้า' } }), /^⛔ น้องขุนศึกไม่เปิดให้คุยส่วนตัว/);
 
   bot.setNow(D(2026, 11, 27, 7, 30)); bot.ctx.tick();
   assert.deepStrictEqual(bot.pushes().map((p) => p.body.to), ['Cmain', 'Cf3', 'Rroom1']);
@@ -1661,53 +1662,61 @@ function dm(bot, text, userId) {
     message: { type: 'text', id: 'dm' + bot.lineCalls.length, text } });
 }
 
-test('แชทส่วนตัว: แอดเพื่อนแล้วคุยได้เหมือนในกลุ่ม (เฉพาะคนในทีม) · คำสั่ง/ไฟล์ของผู้ดูแลเฉพาะผู้ดูแล', () => {
-  const bot = createBot({ now: D(2026, 11, 25, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', VISIT_EMAIL: 'r@x.com', IMPORT_FOLDER_ID: 'x' } });
+test('ข้อมูลองค์กร: ไม่คุยส่วนตัว · กลุ่มที่ไม่อนุญาต → แจ้ง ออก แจ้งห้องสั่งการ · อนุญาต/ยกเลิกกลุ่มจากห้องสั่งการ', () => {
+  const bot = createBot({ now: D(2026, 11, 25, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', VISIT_EMAIL: 'r@x.com', IMPORT_FOLDER_ID: 'x', ALLOWED_GROUPS: '[]' } });
   bot.ctx.setupSalesSheets();
-  // คนนอก: LINE ตอบว่าไม่ได้อยู่ในกลุ่มไหนเลย
-  bot.setLineResponder((c) => (/\/member\/Ustranger$/.test(c.url) ? { code: 404, body: { message: 'Not found' } } : null));
-  const n0 = bot.lineCalls.length;
-  const hi = bot.sendEvent({ type: 'follow', replyToken: 'rt', source: { type: 'user', userId: 'Usale1' } });
-  assert.match(hi, /^👋 สวัสดีค่ะ น้องขุนศึกเป็นผู้ช่วยทีมขายค่ะ\nคุยส่วนตัวกับน้องขุนศึกได้เหมือนในกลุ่มเลย/);
-  const qr = bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply')).body.messages[0].quickReply.items.map((i) => i.action.text);
-  assert.deepStrictEqual(qr, ['ยอดขาย', 'ยอดเซลส์', 'ปิดเดือน', 'วันเกิด', 'ลิงก์', 'เมนู']);
-  assert.match(bot.sendEvent({ type: 'follow', replyToken: 'rt', source: { type: 'user', userId: 'Ustranger' } }), /^🔒 น้องขุนศึกคุยส่วนตัวได้เฉพาะสมาชิกกลุ่มทีมขายค่ะ/);
-  assert.match(dm(bot, 'ยอดขาย', 'Ustranger'), /^🔒/, 'คนนอกไม่เห็นข้อมูลยอด');
-  assert.match(dm(bot, 'เข้าพบ F2 ร้านปลอม ทดสอบ', 'Ustranger'), /^🔒/);
-  assert.strictEqual(bot.mails.length, 0);
-
-  // คนในทีม: คำสั่งเดียวกับในกลุ่ม
-  assert.match(dm(bot, 'เมนู'), /^🤖 คำสั่งน้องขุนศึก[\s\S]*ปิดเดือน — สรุปยอดปิดเดือน[\s\S]*แอดน้องขุนศึกเป็นเพื่อน คุยส่วนตัวได้/);
-  assert.strictEqual(dm(bot, 'ลิงก์'), bot.say('ลิงก์', { groupId: 'Cmain' }));
-  assert.match(dm(bot, 'เข้าพบ F2 ร้านทดสอบ ส่งตัวอย่าง'), /^✅ บันทึกการเข้าพบลูกค้าแล้วค่ะ\n🤝 ร้านทดสอบ \[F2\]/);
-  assert.strictEqual(JSON.parse(bot.mails[0].body).customer, 'ร้านทดสอบ', 'เข้ารายงานเหมือนพิมพ์ในกลุ่ม');
-  // คำที่ไม่รู้จัก: แชทส่วนตัวบอกวิธีพิมพ์ · ในกลุ่มเงียบเหมือนเดิม
-  assert.match(dm(bot, 'สวัสดีจ้า'), /^🙏 น้องขุนศึกยังไม่เข้าใจคำนี้ค่ะ/);
-  assert.strictEqual(bot.say('สวัสดีจ้า', { groupId: 'Cmain' }), null);
-
-  // คำสั่งผู้ดูแล: คนทั่วไปใช้ในแชทส่วนตัวไม่ได้ · คนที่เคยพิมพ์ในห้องสั่งการ = ผู้ดูแล ใช้ได้
-  assert.match(dm(bot, 'กลุ่ม'), /^คำสั่งนี้ใช้ได้เฉพาะผู้ดูแลในห้องสั่งการค่ะ$/);
-  assert.match(dm(bot, 'อัปเดตยอด 24/11'), /ใช้ได้เฉพาะผู้ดูแล/);
-  assert.match(dm(bot, 'วันหยุด 5/12'), /ใช้ได้เฉพาะผู้ดูแล/);
-  assert.strictEqual(bot.props.HOLIDAYS, undefined);
+  bot.sendFile('data - 2026-11-25T053525.911.xlsx', zoneTable(390.18, 13582442.39), { groupId: 'Cmine' });
+  // 1) แชทส่วนตัว: แอดเพื่อน / พิมพ์ / ส่งไฟล์ → ไม่อนุญาต ไม่มีข้อมูล ไม่บันทึก
+  const DENY_DM = /^⛔ น้องขุนศึกไม่เปิดให้คุยส่วนตัวค่ะ\nน้องขุนศึกเป็นบอทข้อมูลองค์กร ใช้ได้เฉพาะในกลุ่มที่ผู้สั่งการอนุญาตเท่านั้น$/;
+  assert.match(bot.sendEvent({ type: 'follow', replyToken: 'rt', source: { type: 'user', userId: 'Usale1' } }), DENY_DM);
+  ['ยอดขาย', 'F5', 'เมนู', 'ราคาปลา', 'เข้าพบ F2 ร้านทดสอบ ส่งตัวอย่าง', 'วิธีกรอกราคา'].forEach((t) => assert.match(dm(bot, t), DENY_DM, t));
   bot.say('เมนู', { groupId: 'Cmine', userId: 'Uboss' });
-  assert.match(dm(bot, 'กลุ่ม', 'Uboss'), /👥 กลุ่มที่มีน้องขุนศึก/);
-  assert.match(dm(bot, 'ส่งยอด', 'Uboss'), /ใช้ได้เฉพาะผู้ดูแลในห้องสั่งการ/, 'สั่งบอทพูดในกลุ่มใหญ่ต้องทำในห้องสั่งการ');
+  assert.match(dm(bot, 'กลุ่ม', 'Uboss'), DENY_DM, 'ผู้ดูแลก็คุยส่วนตัวไม่ได้');
+  assert.match(bot.sendFile('data - 2026-11-26T053525.911.xlsx', zoneTable(1, 1), { source: { type: 'user', userId: 'Uboss' } }), DENY_DM);
+  assert.strictEqual(bot.mails.length, 0);
   assert.strictEqual(bot.pushes().length, 0);
 
-  // ไฟล์ยอดทางแชทส่วนตัว: เฉพาะผู้ดูแล
-  const file = 'data - 2026-11-25T053525.911.xlsx';
-  assert.match(bot.sendFile(file, zoneTable(390.18, 13582442.39), { source: { type: 'user', userId: 'Usale1' } }), /รับไฟล์ยอดขายจากห้องสั่งการเท่านั้นค่ะ/);
-  assert.match(dm(bot, 'ยอดขาย'), /ยังไม่มี|ไม่มีข้อมูล|ตั้งค่า/);
-  assert.match(bot.sendFile(file, zoneTable(390.18, 13582442.39), { source: { type: 'user', userId: 'Uboss' } }), /✅ นำเข้าไฟล์ยอดแล้วค่ะ/);
-  assert.match(dm(bot, 'F5'), /📊 F5 · ยอดสะสม/);
+  // 2) ถูกเพิ่มเข้ากลุ่มอื่น → แจ้งไม่อนุญาต · ออก · แจ้งห้องสั่งการ (ครั้งเดียว)
+  bot.setLineResponder((c) => {
+    if (/\/group\/Cnew\/summary$/.test(c.url)) return { code: 200, body: { groupName: 'กลุ่มลูกค้าภายนอก' } };
+    if (/\/group\/Cnew\/members\/count$/.test(c.url)) return { code: 200, body: { count: 12 } };
+    return null;
+  });
+  const DENY_G = /^⛔ ไม่อนุญาตให้ใช้น้องขุนศึกในกลุ่มนี้ค่ะ\nน้องขุนศึกเป็นบอทข้อมูลองค์กร ใช้ได้เฉพาะกลุ่มที่ผู้สั่งการอนุญาตเท่านั้น\nน้องขุนศึกขอออกจากกลุ่มนะคะ 🙏$/;
+  assert.match(bot.sendEvent({ type: 'join', replyToken: 'rt', source: { type: 'group', groupId: 'Cnew' } }), DENY_G);
+  assert.ok(bot.lineCalls.some((c) => c.url.endsWith('/group/Cnew/leave')), 'ออกจากกลุ่ม');
+  const alert = bot.pushes().filter((p) => p.body.to === 'Cmine');
+  assert.strictEqual(alert.length, 1);
+  assert.match(alert[0].body.messages[0].text, /^🚨 มีการเพิ่มน้องขุนศึกเข้ากลุ่มที่ไม่ได้รับอนุญาต\n👥 กลุ่มลูกค้าภายนอก \(12 คน\)\n✅ แจ้งไม่อนุญาตและออกจากกลุ่มแล้ว\n\nถ้าอนุญาตกลุ่มนี้: พิมพ์ อนุญาตกลุ่ม กลุ่มลูกค้าภายนอก/);
+  assert.match(bot.say('ยอดขาย', { groupId: 'Cnew' }), DENY_G, 'พิมพ์ในกลุ่มนั้นก็ไม่ได้ข้อมูล');
+  assert.match(bot.say('ลงทะเบียน', { groupId: 'Cnew' }), DENY_G, 'ยึดเป็นกลุ่มหลักไม่ได้');
+  assert.strictEqual(bot.props.GROUP_ID, 'Cmain');
+  assert.strictEqual(bot.pushes().filter((p) => p.body.to === 'Cmine').length, 1, 'แจ้งห้องสั่งการครั้งเดียว');
+  assert.ok(!JSON.parse(bot.props.KNOWN_GROUPS || '{}').Cnew, 'ไม่เก็บเป็นกลุ่มที่รู้จัก');
+  // ข้อความที่บอทส่งเอง ไม่ไปกลุ่มที่ไม่อนุญาต
+  bot.say('ส่งยอด', { groupId: 'Cmine' });
+  assert.ok(!bot.pushes().some((p) => p.body.to === 'Cnew'));
 
-  // มี AI → ถามได้เลยไม่ต้องแท็ก
-  bot.props.GEMINI_API_KEY = 'g';
-  assert.match(dm(bot, 'F5 จะถึงเป้าไหม'), /^🤖/);
-  // เปิดให้ทุกคนที่แอดเพื่อน
-  bot.props.DM_MEMBERS_ONLY = 'false';
-  assert.match(dm(bot, 'เมนู', 'Ustranger'), /^🤖 คำสั่งน้องขุนศึก/);
+  // 3) ห้องสั่งการอนุญาต (ด้วยชื่อจากที่ถูกปฏิเสธ) → เชิญใหม่แล้วใช้ได้
+  assert.strictEqual(bot.say('อนุญาตกลุ่ม ลูกค้าภายนอก', { groupId: 'Cmain' }), null, 'นอกห้องสั่งการเงียบ');
+  assert.match(bot.say('อนุญาตกลุ่ม ลูกค้าภายนอก', { groupId: 'Cmine' }), /^✅ อนุญาตกลุ่ม "กลุ่มลูกค้าภายนอก" แล้วค่ะ/);
+  assert.match(bot.say('ยอดขาย', { groupId: 'Cnew' }), /📊 ยอดขายสะสม/);
+  assert.match(bot.say('กลุ่ม', { groupId: 'Cmine' }), /กลุ่มลูกค้าภายนอก · 12 · ✅ รับ/);
+  // 4) ยกเลิก → ออกจากกลุ่ม · พิมพ์อีก = ไม่อนุญาต
+  assert.match(bot.say('ยกเลิกกลุ่ม ลูกค้าภายนอก', { groupId: 'Cmine' }), /^⛔ ยกเลิกกลุ่ม "กลุ่มลูกค้าภายนอก" แล้วค่ะ — น้องขุนศึกออกจากกลุ่มแล้ว/);
+  assert.match(bot.say('ยอดขาย', { groupId: 'Cnew' }), DENY_G);
+  assert.match(bot.say('ยกเลิกกลุ่ม 1', { groupId: 'Cmine' }), /ยกเลิกกลุ่มหลักหรือห้องสั่งการไม่ได้/);
+  // ห้องแชทหลายคน (room) ก็เหมือนกลุ่ม
+  bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'room', roomId: 'Rx9', userId: 'U1' }, message: { type: 'text', id: 'r', text: 'ยอดขาย' } });
+  assert.ok(bot.lineCalls.some((c) => c.url.endsWith('/room/Rx9/leave')));
+});
+
+test('ข้อมูลองค์กร: ครั้งแรกหลังอัปเดต กลุ่มที่ใช้อยู่ (ไม่ได้ปิด) ยังใช้ได้ · กลุ่มที่ปิดข้อความเช้าไว้ ต้องอนุญาตใหม่', () => {
+  const bot = createBot({ now: D(2026, 11, 25, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', ALLOWED_GROUPS: '',
+    KNOWN_GROUPS: JSON.stringify({ Ckeep: { type: 'group', name: 'ตัวตึงด้ามขวาน' }, Coff: { type: 'group', name: 'test', off: true } }) } });
+  assert.strictEqual(bot.say('สวัสดีจ้า', { groupId: 'Ckeep' }), null, 'ใช้ได้ (แชทปกติเงียบ)');
+  assert.deepStrictEqual(JSON.parse(bot.props.ALLOWED_GROUPS), ['Ckeep']);
+  assert.match(bot.say('ยอดขาย', { groupId: 'Coff' }), /^⛔ ไม่อนุญาต/);
 });
 
 test('ปิดเดือน: ข้อมูลครบทุกวันทำงาน → การ์ด "ปิดเดือน" ตัน + ล้านบาท เทียบเป้า/ปีก่อน · ระหว่างเดือนมีคาดปิดรายเขตทั้งตันและล้านบาท', () => {
@@ -2023,9 +2032,10 @@ test('เพิ่มวันเกิดลูกค้าจากห้อ�
   // กลุ่มอื่นพิมพ์ = แชทปกติ ไม่แก้ข้อมูล
   assert.strictEqual(bot.say('เพิ่มวันเกิด F1 ร้านปลอม 1/1', { groupId: 'Cmain' }), null);
   assert.strictEqual(sh.data.length, 3);
-  // ผู้ดูแลทำในแชทส่วนตัวได้
+  // แชทส่วนตัว (แม้เป็นผู้ดูแล) ไม่ได้ — ข้อมูลองค์กรทำในห้องสั่งการเท่านั้น
   bot.say('เมนู', { groupId: 'Cmine', userId: 'Uboss' });
-  assert.match(dm(bot, 'เพิ่มวันเกิด F1 ร้านเหนือ 2/2', 'Uboss'), /^🎂 เพิ่มวันเกิดแล้ว 1 รายค่ะ/);
+  assert.match(dm(bot, 'เพิ่มวันเกิด F1 ร้านเหนือ 2/2', 'Uboss'), /^⛔ น้องขุนศึกไม่เปิดให้คุยส่วนตัว/);
+  assert.strictEqual(sh.data.length, 3);
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /เพิ่มวันเกิด F3 ร้านกุ้งทอง 5\/12/);
 });
 
@@ -2194,7 +2204,7 @@ test('ราคาปลา: "ราคาปลา" การ์ดแบบย
   assert.match(f, /^🐟 ปลากะพง · ราคาทุกเขต\nราคาล่าสุด สัปดาห์ 1 · ธ\.ค\. 69 · อัปเดต พ\. 2 ธ\.ค\. · บาท\/กก\.\n\n🐟 ปลากะพงเป็น\n📅 ล่าสุด ส\.1 ธ\.ค\. 69[^\n]*\n⚠️ สัปดาห์นี้ยังไม่กรอก: F3 ตะวันออก, F4 กลาง[\s\S]*🐟 ปลากะพงตาย\nยังไม่มีเขตไหนกรอก/);
   assert.match(bot.say('ราคาปลานิล', { groupId: 'Cmain' }), /✅ ทุกเขตกรอกแล้ว/);
   // แชทส่วนตัว + วิธีกรอก
-  assert.strictEqual(dm(bot, 'ราคาปลา F5'), z);
+  assert.match(dm(bot, 'ราคาปลา F5'), /^⛔ น้องขุนศึกไม่เปิดให้คุยส่วนตัว/, 'แชทส่วนตัวไม่เห็นราคา');
   const help = replyOf(bot, 'คู่มือราคาปลา');
   assert.strictEqual(help.m.type, 'flex', 'การ์ด: บรรทัดสั้น ตัวเลขไม่กลายเป็นลิงก์เบอร์โทร');
   assert.match(help.t, /^🐟 วิธีบันทึกราคาปลา\nพิมพ์ในกลุ่ม[\s\S]*บรรทัดแรก: ราคา \+ ชนิดปลา \+ เขต\nบรรทัดต่อไป: ไซส์:ราคา \(บรรทัดละไซส์\)/);

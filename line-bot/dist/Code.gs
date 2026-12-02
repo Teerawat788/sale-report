@@ -28,8 +28,8 @@
  *  PRICE_EMAIL                (ไม่บังคับ) อีเมลรับแถวราคาปลาที่บันทึกจากแชท → Power Automate อัปเดตไฟล์ Fish_Price_Record.xlsx บน OneDrive
  *  PRICE_REMIND_TIME          (ไม่บังคับ) เวลาเตือนกลุ่มหลักให้อัปเดตราคาปลา (ค่าเริ่มต้น 09:00) · PRICE_REMIND_DAYS วัน (1 = จันทร์) · PRICE_REMIND = off ปิด
  *  VISIT_EMAIL                (ไม่บังคับ) อีเมลที่รับบันทึกการเข้าพบทุกครั้ง → Power Automate เพิ่มแถวในไฟล์ Excel
- *  DM_MEMBERS_ONLY            (ไม่บังคับ) false = ใครแอดน้องขุนศึกเป็นเพื่อนก็คุยส่วนตัวได้ (ค่าเริ่มต้น: เฉพาะคนที่อยู่ในกลุ่มที่มีน้องขุนศึก)
- *  ADMIN_USER_IDS             (ไม่บังคับ) userId ผู้ดูแลเพิ่มเติม คั่นด้วย , (ปกติบอทจำเองจากคนที่พิมพ์ในห้องสั่งการ → ADMIN_USERS)
+ *  ALLOWED_GROUPS             (บอทจัดการเอง) กลุ่มที่ห้องสั่งการอนุญาต นอกจากกลุ่มหลัก + ห้องสั่งการ — สั่งด้วย อนุญาตกลุ่ม / ยกเลิกกลุ่ม
+ *                             กลุ่มอื่น: บอทแจ้งไม่อนุญาต ออกจากกลุ่ม และแจ้งห้องสั่งการ · ไม่คุยส่วนตัว (1:1) กับใครเลย
  *  ALL_GROUPS                 (ไม่บังคับ) false = ข้อความที่บอทส่งเอง (ข้อความเช้า · ส่งยอด/ประกาศจากห้องสั่งการ · แจ้งเตือน) ส่งเฉพาะกลุ่มหลัก
  *                             (ค่าเริ่มต้น: ทุกกลุ่มที่มีน้องขุนศึก ยกเว้นห้องสั่งการ — MORNING_ALL_GROUPS = false ก็ได้ผลเหมือนกัน)
  *  KNOWN_GROUPS               (บอทจัดการเอง) กลุ่มที่น้องขุนศึกอยู่ + กลุ่มที่พิมพ์ "ไม่รับข้อความเช้า" — ดู/ปิดได้ด้วยคำสั่ง "กลุ่ม"
@@ -194,6 +194,8 @@ const COMMANDS = {
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
   pricehelp: ['คู่มือราคา', 'คู่มือราคาปลา', 'วิธีบันทึกราคา', 'วิธีบันทึกราคาปลา'],
+  allowgroup: ['อนุญาตกลุ่ม'],
+  revokegroup: ['ยกเลิกกลุ่ม', 'ไม่อนุญาตกลุ่ม'],
   priceform: ['วิธีกรอกราคา', 'วิธีกรอกราคาปลา', 'ฟอร์มราคา', 'ฟอร์มราคาปลา', 'กรอกราคา', 'กรอกราคาปลา'],
   sendprices: ['ส่งราคาปลา', 'ส่งราคา'],
   remindprices: ['เตือนราคาปลา', 'เตือนราคา'],
@@ -272,6 +274,7 @@ function parseCommand_(text) {
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if (cmd === 'birthday' && args.length > 1) return null;
   if (cmd === 'priceform' && args.length > 1) return null;
+  if ((cmd === 'allowgroup' || cmd === 'revokegroup') && args.length > 8) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
       args.length > 8) return null;
@@ -5804,7 +5807,7 @@ function priceHelpMessage_() {
   ]);
   return fxMessage_('🐟 วิธีบันทึกราคาปลา: ราคา + ชนิดปลา + เขต แล้วบรรทัดละ ไซส์:ราคา', fxBubble_({
     title: '🐟 วิธีบันทึกราคาปลา',
-    lines: ['พิมพ์ในกลุ่ม หรือแชทส่วนตัวกับน้องขุนศึก'],
+    lines: ['พิมพ์ในกลุ่มทีม'],
     body: body,
     footer: '1 ข้อความ = 1 เขต · พิมพ์ซ้ำ = แก้ราคา\nฟอร์มพร้อมราคาล่าสุด: วิธีกรอกราคา · ดูราคา: ราคาปลา',
   }));
@@ -5881,7 +5884,7 @@ function morningTargets_() {
   if (!morningToAllGroups_()) return out;
   const groups = knownGroups_();
   Object.keys(groups).forEach(function (id) {
-    if (id === main || id === upload || groups[id].off || out.indexOf(id) >= 0) return;
+    if (id === main || id === upload || groups[id].off || out.indexOf(id) >= 0 || !isAllowedChat_(id)) return;
     out.push(id);
   });
   return out;
@@ -6174,9 +6177,10 @@ function groupsCard_(now) {
     let name = groupName_(g.id);
     if (name && groups[g.id] && groups[g.id].name !== truncate_(name, 40)) names[g.id] = truncate_(name, 40);
     if (!name) name = (groups[g.id] && groups[g.id].name) || (count === null ? '(น้องขุนศึกไม่ได้อยู่ในกลุ่มนี้แล้ว?)' : 'กลุ่มไม่มีชื่อ');
-    const gets = g.main || (!g.control && !g.off && all);
+    const gets = g.main || (!g.control && !g.off && all && isAllowedChat_(g.id));
     if (gets) { if (count === null) unknownCost = true; else cost += count; }
-    const status = g.main ? '⭐ หลัก' : g.control ? '🛠️ สั่งการ' : !all ? '—' : g.off ? '🔕 ปิด' : '✅ รับ';
+    const denied = !g.main && !g.control && !isAllowedChat_(g.id);
+    const status = g.main ? '⭐ หลัก' : g.control ? '🛠️ สั่งการ' : denied ? '⛔ ไม่อนุญาต' : !all ? '—' : g.off ? '🔕 ปิด' : '✅ รับ';
     return [String(i + 1), { t: name }, count === null ? '-' : fmtNum_(count, 0), { t: status, color: gets ? FX.green : FX.sub }];
   });
   if (Object.keys(names).length) {
@@ -6212,7 +6216,7 @@ function groupsCard_(now) {
     lines: [all ? 'ข้อความเช้า ' + morningWhenText_() + ' · ส่งยอด · ประกาศ · แจ้งเตือน → ทุกกลุ่มที่ ✅'
       : 'ข้อความที่น้องขุนศึกส่งเอง ส่งเฉพาะกลุ่มหลัก (ALL_GROUPS / LOCK_GROUPS)'],
     body: body,
-    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใช้ชื่อกลุ่มแทนเลขได้)\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\nกลุ่มที่ไม่อยู่ในรายการ: พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง',
+    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใช้ชื่อกลุ่มแทนเลขได้)\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\n🔒 อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข> (กลุ่มอื่นบอทออกเอง)',
   }));
 }
 
@@ -6324,6 +6328,132 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
 const ADMIN_ONLY_CMDS = ['sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
+
+// ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
+//
+// • ไม่คุยส่วนตัว (1:1) — ใครแอดเป็นเพื่อน/ทักมา ตอบว่าไม่อนุญาต ไม่ส่งข้อมูลใด ๆ
+// • ใช้ได้เฉพาะกลุ่มหลัก + ห้องสั่งการ + กลุ่มที่ห้องสั่งการอนุญาต (ALLOWED_GROUPS)
+//   ถูกเพิ่มเข้ากลุ่มอื่น → แจ้งในกลุ่มนั้นว่าไม่อนุญาต · ออกจากกลุ่มทันที · แจ้งห้องสั่งการ
+
+const ACCESS_DENIED_GROUP_TEXT = '⛔ ไม่อนุญาตให้ใช้น้องขุนศึกในกลุ่มนี้ค่ะ\n' +
+  'น้องขุนศึกเป็นบอทข้อมูลองค์กร ใช้ได้เฉพาะกลุ่มที่ผู้สั่งการอนุญาตเท่านั้น\n' +
+  'น้องขุนศึกขอออกจากกลุ่มนะคะ 🙏';
+
+const ACCESS_DENIED_DM_TEXT = '⛔ น้องขุนศึกไม่เปิดให้คุยส่วนตัวค่ะ\n' +
+  'น้องขุนศึกเป็นบอทข้อมูลองค์กร ใช้ได้เฉพาะในกลุ่มที่ผู้สั่งการอนุญาตเท่านั้น';
+
+/** กลุ่มที่ห้องสั่งการอนุญาต (นอกจากกลุ่มหลัก + ห้องสั่งการ) — ครั้งแรกตั้งจากกลุ่มที่ใช้อยู่ (ไม่รวมที่ปิดไว้) */
+function allowedGroups_() {
+  const raw = prop_('ALLOWED_GROUPS', '');
+  if (raw) return jsonListProp_('ALLOWED_GROUPS');
+  const groups = knownGroups_();
+  const seed = Object.keys(groups).filter(function (id) { return !groups[id].off; });
+  setProp_('ALLOWED_GROUPS', JSON.stringify(seed));
+  return seed;
+}
+
+/** ยังไม่ได้ตั้งห้องสั่งการ = ช่วงติดตั้ง (ใช้ได้ทุกกลุ่มเพื่อ ลงทะเบียน / กลุ่มอัปโหลด) */
+function isAllowedChat_(id) {
+  const main = prop_('GROUP_ID', '');
+  const upload = prop_('UPLOAD_GROUP_ID', '');
+  if (!upload) return true;
+  return id === main || id === upload || allowedGroups_().indexOf(id) >= 0;
+}
+
+function setAllowedGroup_(id, allow) {
+  withLock_(function () {
+    const list = allowedGroups_().filter(function (x) { return x !== id; });
+    if (allow) list.push(id);
+    setProp_('ALLOWED_GROUPS', JSON.stringify(list));
+  });
+}
+
+/** กลุ่มที่ถูกปฏิเสธล่าสุด (ไว้อนุญาตย้อนหลังด้วยชื่อ) */
+function deniedGroups_() {
+  try { return JSON.parse(prop_('DENIED_GROUPS', '{}')) || {}; } catch (e) { return {}; }
+}
+
+function leaveChat_(id) {
+  const kind = /^R/.test(id) ? 'room' : 'group';
+  return lineFetch_('/' + kind + '/' + id + '/leave', 'post', null, true).code === 200;
+}
+
+/**
+ * ตรวจก่อนทำอะไรทั้งหมด — คืน true = จัดการแล้ว (ไม่อนุญาต) ไม่ต้องทำต่อ
+ */
+function guardAccess_(ev) {
+  const source = ev.source || {};
+  if (source.type === 'user') {
+    // แชทส่วนตัว: ไม่ตอบข้อมูลใด ๆ (ตอบกลับไม่เสียโควตา)
+    if (ev.replyToken && (ev.type === 'follow' || (ev.type === 'message' && ev.message))) lineReply_(ev.replyToken, ACCESS_DENIED_DM_TEXT);
+    return true;
+  }
+  if (source.type !== 'group' && source.type !== 'room') return true;
+  const id = chatId_(source);
+  if (ev.type === 'leave') return false;
+  if (isAllowedChat_(id)) return false;
+  // กลุ่มที่ไม่ได้รับอนุญาต: แจ้ง → ออก → บอกห้องสั่งการ
+  if (ev.replyToken) lineReply_(ev.replyToken, ACCESS_DENIED_GROUP_TEXT);
+  const name = groupName_(id) || (/^R/.test(id) ? 'ห้องแชท (ไม่มีชื่อ)' : 'กลุ่มไม่มีชื่อ');
+  const count = groupMemberCount_(id);
+  const who = ev.type === 'message' && source.userId ? lineDisplayName_(source) : '';
+  const left = leaveChat_(id);
+  withLock_(function () {
+    const d = deniedGroups_();
+    d[id] = { name: truncate_(name, 40), at: isoDay_(now_()) };
+    const ids = Object.keys(d).sort(function (a, b) { return d[a].at < d[b].at ? 1 : -1; }).slice(0, 20);
+    const out = {};
+    ids.forEach(function (k) { out[k] = d[k]; });
+    setProp_('DENIED_GROUPS', JSON.stringify(out));
+    const kg = knownGroups_();
+    if (kg[id]) { delete kg[id]; saveKnownGroups_(kg); }
+  });
+  const upload = prop_('UPLOAD_GROUP_ID', '');
+  const cache = CacheService.getScriptCache();
+  if (upload && !cache.get('denied_' + id)) {
+    cache.put('denied_' + id, '1', 21600);
+    linePush_(upload, '🚨 มีการเพิ่มน้องขุนศึกเข้ากลุ่มที่ไม่ได้รับอนุญาต\n' +
+      '👥 ' + name + (count !== null ? ' (' + count + ' คน)' : '') + (who ? '\n👤 ข้อความจาก: ' + who : '') + '\n' +
+      (left ? '✅ แจ้งไม่อนุญาตและออกจากกลุ่มแล้ว' : '⚠️ ออกจากกลุ่มไม่สำเร็จ — ลบน้องขุนศึกออกจากกลุ่มนั้นเองด้วยนะคะ') +
+      '\n\nถ้าอนุญาตกลุ่มนี้: พิมพ์ อนุญาตกลุ่ม ' + name + '\nแล้วเชิญน้องขุนศึกเข้ากลุ่มใหม่');
+  }
+  return true;
+}
+
+/** ห้องสั่งการ: "อนุญาตกลุ่ม <ชื่อ/เลข>" · "ยกเลิกกลุ่ม <ชื่อ/เลข>" (ยกเลิก = ออกจากกลุ่มนั้นด้วย) */
+function allowGroupCommand_(argText, allow) {
+  const arg = String(argText || '').trim();
+  if (!arg) return 'พิมพ์ ' + (allow ? 'อนุญาตกลุ่ม' : 'ยกเลิกกลุ่ม') + ' <ชื่อกลุ่ม หรือเลขจากคำสั่ง "กลุ่ม"> ค่ะ';
+  let id = '';
+  let name = '';
+  const f = findGroupArg_(arg);
+  if (f.error === undefined) {
+    id = f.g.id;
+    name = groupLabel_(id);
+  } else if (allow) {
+    const d = deniedGroups_();
+    const key = normGroupName_(arg);
+    id = Object.keys(d).find(function (k) { return normGroupName_(d[k].name) === key; }) ||
+      (key.length >= 3 ? Object.keys(d).find(function (k) { return normGroupName_(d[k].name).indexOf(key) >= 0; }) : '') || '';
+    if (!id) return f.error || ('ไม่พบกลุ่ม "' + arg + '" ค่ะ (ดูรายชื่อ: กลุ่ม)');
+    name = d[id].name;
+  } else {
+    return f.error || null;
+  }
+  if (id === prop_('GROUP_ID', '') || id === prop_('UPLOAD_GROUP_ID', '')) {
+    return allow ? '✅ กลุ่ม "' + name + '" ใช้ได้อยู่แล้วค่ะ (กลุ่มหลัก/ห้องสั่งการ)' : '⚠️ ยกเลิกกลุ่มหลักหรือห้องสั่งการไม่ได้ค่ะ (เปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก <เลข>)';
+  }
+  if (allow) {
+    setAllowedGroup_(id, true);
+    const inGroup = groupMemberCount_(id) !== null;
+    return '✅ อนุญาตกลุ่ม "' + name + '" แล้วค่ะ' + (inGroup ? '' : '\nเชิญน้องขุนศึกเข้ากลุ่มนั้นได้เลย');
+  }
+  setAllowedGroup_(id, false);
+  const left = leaveChat_(id);
+  forgetGroup_(id);
+  return '⛔ ยกเลิกกลุ่ม "' + name + '" แล้วค่ะ' + (left ? ' — น้องขุนศึกออกจากกลุ่มแล้ว' : '') +
+    '\n(ถ้ามีคนเชิญกลับ น้องขุนศึกจะแจ้งไม่อนุญาตและออกเอง)';
+}
 
 // ---------- Schedule.gs ----------
 /**
@@ -6564,6 +6694,9 @@ function handleEvent_(ev) {
   const source = ev.source || {};
   const registered = prop_('GROUP_ID', '');
 
+  // ข้อมูลองค์กร: ไม่คุยส่วนตัว · กลุ่มที่ห้องสั่งการไม่ได้อนุญาต → แจ้งไม่อนุญาตแล้วออก (Groups.gs)
+  if (guardAccess_(ev)) return;
+
   // จำกลุ่มที่น้องขุนศึกอยู่ (ข้อความเช้าส่งทุกกลุ่ม) — ถูกเชิญออกจากกลุ่ม = ลืม
   if (ev.type === 'leave') {
     try { forgetGroup_(chatId_(source)); } catch (e) { console.error('ลืมกลุ่มไม่ได้: ' + (e && e.message || e)); }
@@ -6572,11 +6705,6 @@ function handleEvent_(ev) {
   try { rememberGroup_(source); } catch (e) { console.error('จำกลุ่มไม่ได้: ' + (e && e.message || e)); }
   if (isControlRoom_(source)) { try { rememberAdmin_(source.userId); } catch (e) { /* ignore */ } }
 
-  // มีคนแอดน้องขุนศึกเป็นเพื่อน → ทักทาย + บอกว่าคุยส่วนตัวได้
-  if (ev.type === 'follow') {
-    if (ev.replyToken) lineReply_(ev.replyToken, dmAllowed_(source.userId) ? withQuickReply_(dmWelcomeText_(), DM_QUICK) : DM_LOCKED_TEXT);
-    return;
-  }
 
   if (ev.type === 'join') {
     const morning = morningToAllGroups_()
@@ -7077,6 +7205,11 @@ function runCommand_(p, ctx) {
       return w ? '🗑️ ลบงานประจำ #' + w.id + ' ' + w.text : 'ไม่พบงานประจำนี้';
     }
 
+    case 'allowgroup':
+    case 'revokegroup':
+      if (!isControlRoom_(ctx.source)) return null;
+      return allowGroupCommand_(p.argText, p.cmd === 'allowgroup');
+
     case 'groups':
       if (!adminAllowed_(ctx)) return null;
       return groupsCard_(now);
@@ -7186,7 +7319,7 @@ const HELP_TEXT = [
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
-  '💬 แอดน้องขุนศึกเป็นเพื่อน คุยส่วนตัวได้เหมือนในกลุ่มค่ะ',
+  '🔒 ข้อมูลองค์กร: ใช้ได้เฉพาะกลุ่มที่ผู้สั่งการอนุญาต (ไม่คุยส่วนตัว)',
 ].join('\n');
 
 // เมนูห้องสั่งการ — เพิ่มคำสั่งของผู้ดูแล
@@ -7211,6 +7344,8 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใส่เลขหรือชื่อกลุ่ม)',
   '  เช่น เปิดข้อความเช้า <ชื่อกลุ่ม>',
   '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
+  '• อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข>',
+  '  กลุ่มที่ไม่อนุญาต: น้องขุนศึกแจ้งไม่อนุญาต ออกเอง และแจ้งห้องนี้',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
   '• ประกาศ <ข้อความ> (ใส่ @All ได้)',
