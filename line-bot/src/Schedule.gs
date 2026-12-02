@@ -1,6 +1,7 @@
 /**
  * งานตั้งเวลา
  *  - tick() ทุก 5 นาที: ข้อความเช้า (MORNING_TIME, วัน MORNING_DAYS) + แจ้งเตือนตามแท็บ "แจ้งเตือน"
+ *    + เตือนอัปเดตราคาปลาทุกวันจันทร์ 09:00 ในกลุ่มหลัก (PRICE_REMIND_TIME / PRICE_REMIND_DAYS / PRICE_REMIND=off)
  *  - importSalesHourly() ทุกชั่วโมง: ดึงไฟล์ยอดจากโฟลเดอร์ Drive
  * รัน setupTriggers() ครั้งเดียวหลังติดตั้ง/อัปเดต
  */
@@ -26,6 +27,7 @@ function tick() {
   const now = now_();
   try { runMorning_(now); } catch (e) { console.error('ข้อความเช้า: ' + (e && e.message || e)); }
   try { runReminders_(now); } catch (e) { console.error('แจ้งเตือน: ' + (e && e.message || e)); }
+  try { runPriceReminder_(now); } catch (e) { console.error('เตือนราคาปลา: ' + (e && e.message || e)); }
   try { flushPendingVisits_(now); } catch (e) { console.error('ส่งรายงานที่รอเขต: ' + (e && e.message || e)); }
 }
 

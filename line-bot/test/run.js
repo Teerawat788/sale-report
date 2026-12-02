@@ -2092,7 +2092,7 @@ test('ราคาปลา: ส่งไฟล์ Fish_Price_Record.xlsx ใน
   const bot = createBot({ now: D(2026, 12, 2, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x' } });
   const n0 = bot.lineCalls.length;
   const r = bot.sendFile('Fish_Price_Record.xlsx', priceFile(), { groupId: 'Cmine' });
-  assert.match(r, /^✅ นำเข้าราคาปลาแล้วค่ะ\n📋 20 แถว \(ใหม่ 20 · อัปเดต 0\)\n🐟 ปลา 3 ชนิด · 📍 4 เขต\n📅 ข้อมูลล่าสุด สัปดาห์ 4 · พ\.ย\. 69\n\nดูราคา: พิมพ์ ราคาปลา\n🐟 ราคาปลา\n/);
+  assert.match(r, /^✅ นำเข้าราคาปลาแล้วค่ะ\n📋 20 แถว \(ใหม่ 20 · อัปเดต 0\)\n🐟 ปลา 3 ชนิด · 📍 4 เขต\n📅 ข้อมูลล่าสุด สัปดาห์ 4 · พ\.ย\. 69\n\nดูราคา: พิมพ์ ราคาปลา\n🐟 ราคาปลาล่าสุด \(บาท\/กก\.\)\nราคาล่าสุด สัปดาห์ 4 · พ\.ย\. 69 · อัปเดต ส\. 28 พ\.ย\.\n/);
   const msgs = bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply')).body.messages;
   assert.ok(msgs.length >= 2 && msgs[1].type === 'flex', 'ตามด้วยการ์ดราคาปลา');
   const sh = bot.sheets['ราคาปลา'];
@@ -2170,26 +2170,28 @@ test('ราคาปลา: "ราคาปลา" การ์ดแบบย
   const board = bot.say('ราคาปลา', { groupId: 'Cmain' });
   const msgs = bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply')).body.messages;
   assert.ok(msgs.length >= 2 && msgs.every((m) => m.type === 'flex'));
-  assert.match(board, /^🐟 ราคาปลา\nสัปดาห์ 1 · ธ\.ค\. 69 · อัปเดตล่าสุด พ\. 2 ธ\.ค\. 09:00/);
+  assert.match(board, /^🐟 ราคาปลาล่าสุด \(บาท\/กก\.\)\nราคาล่าสุด สัปดาห์ 1 · ธ\.ค\. 69 · อัปเดต พ\. 2 ธ\.ค\.\n/, 'พิมพ์ ราคาปลา = เห็นราคาล่าสุดก่อน');
+  assert.match(board, /📋 ส่งราคาสัปดาห์นี้\nสัปดาห์ 1 · ธ\.ค\. 69 · กรอกล่าสุด พ\. 2 ธ\.ค\. 09:00/, 'สถานะการส่งราคาอยู่ท้าย');
+  assert.match(board, /🐟 กบ\n📅 ล่าสุด ส\.4 พ\.ย\. 69\nขนาด · F5\n3 p\/kg · 60/, 'ราคาเก่ายังโชว์ พร้อมบอกรอบ');
   assert.match(board, /กรอกครบ · 1\/4 เขต/);
   assert.match(board, /เขต · ปลา · ยังขาด\nF1 เหนือ · 1\/1 · ✅ ครบ\nF4 กลาง · 0\/1 · ❌ ยังไม่กรอก\nF5 ใต้ · 1\/2 · กบ\nตะวันตก · 0\/1 · ❌ ยังไม่กรอก/);
   assert.match(board, /❌ ยังไม่กรอกเลย: F4 กลาง, ตะวันตก/);
   // ตารางราคา: ปลากะพง เขต F4 F5 ตต. · สัปดาห์นี้ตัวหนา/▲▼ · เก่าสีเทา
-  assert.match(board, /🐟 ปลากะพงเป็น\nขนาด · F4 · F5 · ตต\.\n400-500 g · 88 · 100 · -\n500-600 g · 88 · 110 · 95\n2 kg · - · 120 · -/);
-  assert.match(board, /🐟 ปลานิล\nขนาด · F1\n600-700 g · 60▲\n700-800 g · 58/);
+  assert.match(board, /🐟 ปลากะพงเป็น\n📅 ล่าสุด ส\.1 ธ\.ค\. 69 · เขตที่ยังเป็นราคาเก่า: F4 ส\.4 พ\.ย\. 69, ตต\. ส\.4 พ\.ย\. 69\nขนาด · F4 · F5 · ตต\.\n400-500 g · 88 · 100 · -\n500-600 g · 88 · 110 · 95\n2 kg · - · 120 · -/);
+  assert.match(board, /🐟 ปลานิล\n📅 ล่าสุด ส\.1 ธ\.ค\. 69\nขนาด · F1\n600-700 g · 60▲\n700-800 g · 58/);
   const cellOf = (m, text) => JSON.stringify(m).includes('"text":"' + text + '"');
-  assert.ok(cellOf(msgs[1], '100'), 'ราคาสัปดาห์นี้');
+  assert.ok(cellOf(msgs[0], '100'), 'ราคาล่าสุดในการ์ดแรก');
   // รายเขต
   const z = bot.say('ราคาปลา F5', { groupId: 'Cmain' });
-  assert.match(z, /^🐟 ราคาปลา · F5 ใต้\nสัปดาห์ 1 · ธ\.ค\. 69 · บาท\/กก\.\n\n⚠️ ยังขาด 1 ชนิด\nยังขาด: กบ/);
-  assert.match(z, /🐟 ปลากะพงเป็น\nขนาด · สัปดาห์นี้ · ครั้งก่อน\n400-500 g · 100 · 100/);
-  assert.match(z, /🐟 กบ — ยังไม่กรอกสัปดาห์นี้\nขนาด · สัปดาห์นี้ · ครั้งก่อน\n3 p\/kg · - · 60/);
+  assert.match(z, /^🐟 ราคาปลา · F5 ใต้\nราคาล่าสุด สัปดาห์ 1 · ธ\.ค\. 69 · อัปเดต พ\. 2 ธ\.ค\. · บาท\/กก\.\n\n⚠️ ยังขาด 1 ชนิด\nยังขาด: กบ/);
+  assert.match(z, /🐟 ปลากะพงเป็น ✅\n📅 ล่าสุด ส\.1 ธ\.ค\. 69\nขนาด · ล่าสุด · รอบก่อน\n400-500 g · 100 · 100/);
+  assert.match(z, /🐟 กบ\n📅 ล่าสุด ส\.4 พ\.ย\. 69 · สัปดาห์นี้ยังไม่อัปเดต\nขนาด · ล่าสุด · รอบก่อน\n3 p\/kg · 60 · 60/);
   assert.strictEqual(bot.say('ราคา ใต้', { groupId: 'Cmain' }), z);
-  assert.match(bot.say('ราคา กบ F5', { groupId: 'Cmain' }), /^🐟 ราคาปลา · F5 ใต้[\s\S]*🐟 กบ — ยังไม่กรอกสัปดาห์นี้/);
+  assert.match(bot.say('ราคา กบ F5', { groupId: 'Cmain' }), /^🐟 ราคาปลา · F5 ใต้[\s\S]*🐟 กบ\n📅 ล่าสุด ส\.4 พ\.ย\. 69 · สัปดาห์นี้ยังไม่อัปเดต/);
   assert.doesNotMatch(bot.say('ราคา กบ F5', { groupId: 'Cmain' }), /ปลากะพง\n/);
   // รายชนิด
   const f = bot.say('ราคาปลากะพง', { groupId: 'Cmain' });
-  assert.match(f, /^🐟 ปลากะพง · ราคาทุกเขต\nสัปดาห์ 1 · ธ\.ค\. 69 · บาท\/กก\.\n\n🐟 ปลากะพงเป็น\n⚠️ ยังไม่กรอก: F4 กลาง, ตะวันตก[\s\S]*🐟 ปลากะพงตาย\nยังไม่มีเขตไหนกรอก/);
+  assert.match(f, /^🐟 ปลากะพง · ราคาทุกเขต\nราคาล่าสุด สัปดาห์ 1 · ธ\.ค\. 69 · อัปเดต พ\. 2 ธ\.ค\. · บาท\/กก\.\n\n🐟 ปลากะพงเป็น\n📅 ล่าสุด ส\.1 ธ\.ค\. 69[^\n]*\n⚠️ สัปดาห์นี้ยังไม่กรอก: F4 กลาง, ตะวันตก[\s\S]*🐟 ปลากะพงตาย\nยังไม่มีเขตไหนกรอก/);
   assert.match(bot.say('ราคาปลานิล', { groupId: 'Cmain' }), /✅ ทุกเขตกรอกแล้ว/);
   // แชทส่วนตัว + วิธีกรอก
   assert.strictEqual(dm(bot, 'ราคาปลา F5'), z);
@@ -2259,9 +2261,9 @@ test('ราคาปลา: ปลากะพงแยก ปลาเป็�
   assert.match(bot.say('ราคา ปลากะพงเป็น F5 400-500 105', { groupId: 'Cmain' }), /400-500 g · 105▲ · 100/);
   // ตาราง / รายเขต / รายชนิด แยกเป็นกับตาย
   const board = bot.say('ราคาปลา', { groupId: 'Cmain' });
-  assert.match(board, /🐟 ปลากะพงเป็น\nขนาด · F4 · F5 · ตต\.[\s\S]*🐟 ปลากะพงตาย\nขนาด · F5\n400-500 g · 100\n500-600 g · 110/);
+  assert.match(board, /🐟 ปลากะพงเป็น\n📅[^\n]*\nขนาด · F4 · F5 · ตต\.[\s\S]*🐟 ปลากะพงตาย\n📅 ล่าสุด ส\.1 ธ\.ค\. 69\nขนาด · F5\n400-500 g · 100\n500-600 g · 110/);
   const z = bot.say('ราคาปลา F5', { groupId: 'Cmain' });
-  assert.match(z, /🐟 ปลากะพงเป็น\n[\s\S]*🐟 ปลากะพงตาย\n/);
+  assert.match(z, /🐟 ปลากะพงเป็น ✅\n[\s\S]*🐟 ปลากะพงตาย ✅\n📅 ล่าสุด ส\.1 ธ\.ค\. 69\nขนาด · ล่าสุด · รอบก่อน\n400-500 g · 100 · -/);
   assert.match(bot.say('ราคา ปลากะพง F5', { groupId: 'Cmain' }), /^🐟 ราคาปลา · F5 ใต้[\s\S]*🐟 ปลากะพงเป็น[\s\S]*🐟 ปลากะพงตาย/);
   assert.doesNotMatch(bot.say('ราคา ปลากะพง F5', { groupId: 'Cmain' }), /🐟 กบ/, 'ตารางเฉพาะปลากะพง (บรรทัดสถานะเขตยังบอกว่าขาดกบ)');
   assert.match(bot.say('ราคาปลากะพงตาย', { groupId: 'Cmain' }), /^🐟 ปลากะพงตาย · ราคาทุกเขต/);
@@ -2292,6 +2294,33 @@ test('ราคาปลา: พิมพ์แบบ ไซส์:ราคา 
     assert.strictEqual(ctx.canonPriceSize_(f.key, typed), z, 'พิมพ์ตามตัวอย่างแล้วบอทอ่านกลับได้: ' + f.th + ' ' + typed);
   }));
   assert.match(bot.say('ราคา ปลากะพง F5 400-500:100', { groupId: 'Cmain' }), /หรือพิมพ์ใหม่ เช่น\nราคา ปลากะพงเป็น F5\n400-500:100$/);
+});
+
+test('ราคาปลา: เตือนกลุ่มหลักทุกวันจันทร์ 09:00 ให้อัปเดตราคา (ครั้งเดียว · ครบแล้วไม่ส่ง · ปิดได้)', () => {
+  const bot = priceBot(D(2026, 12, 7, 8, 55)); // จันทร์
+  const pushesTo = (id) => bot.lineCalls.filter((c) => c.url.endsWith('/push') && c.body.to === id);
+  bot.ctx.tick();
+  assert.strictEqual(pushesTo('Cmain').length, 0, 'ยังไม่ถึง 09:00');
+  bot.setNow(D(2026, 12, 7, 9, 5));
+  bot.ctx.tick();
+  const p = pushesTo('Cmain');
+  assert.strictEqual(p.length, 1);
+  const m = p[0].body.messages[0];
+  assert.match(m.text, /^📣 วันจันทร์แล้ว อัปเดตราคาปลาประจำสัปดาห์กันค่ะ 🙏\n📅 ราคาล่าสุด สัปดาห์ 4 · พ\.ย\. 69 · อัปเดต ส\. 28 พ\.ย\.\n\n🐟 ราคาปลา สัปดาห์ 1 · ธ\.ค\. 69 ยังไม่ครบค่ะ\n❌ ยังไม่กรอก: /);
+  assert.match(m.text, /\nราคา ปลากะพงเป็น F5\n400-500:100\n/);
+  assert.deepStrictEqual(m.quickReply.items.map((i) => i.action.text), ['วิธีกรอกราคา', 'ราคาปลา']);
+  assert.strictEqual(pushesTo('Cmine').length, 0, 'ส่งเฉพาะกลุ่มหลัก');
+  bot.setNow(D(2026, 12, 7, 9, 30));
+  bot.ctx.tick();
+  assert.strictEqual(pushesTo('Cmain').length, 1, 'วันละครั้ง');
+  bot.setNow(D(2026, 12, 8, 9, 5)); // อังคาร
+  bot.ctx.tick();
+  assert.strictEqual(pushesTo('Cmain').length, 1, 'เฉพาะวันจันทร์');
+  // ปิด
+  bot.props.PRICE_REMIND = 'off';
+  bot.setNow(D(2026, 12, 14, 9, 5));
+  bot.ctx.tick();
+  assert.strictEqual(pushesTo('Cmain').length, 1, 'PRICE_REMIND=off');
 });
 
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (มีที่ล้มเหลว)' : ''));
