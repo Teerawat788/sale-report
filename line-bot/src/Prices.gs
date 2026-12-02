@@ -49,8 +49,12 @@ const PRICE_ZONES = [
   { key: 'East', f: 'F3', th: 'ตะวันออก', short: 'F3', aliases: ['f3', 'fish3', 'ตะวันออก', 'ภาคตะวันออก', 'east'] },
   { key: 'Central', f: 'F4', th: 'กลาง', short: 'F4', aliases: ['f4', 'fish4', 'กลาง', 'ภาคกลาง', 'central'] },
   { key: 'South', f: 'F5', th: 'ใต้', short: 'F5', aliases: ['f5', 'fish5', 'ใต้', 'ภาคใต้', 'south'] },
-  { key: 'West', f: '', th: 'ตะวันตก', short: 'ตต.', aliases: ['ตะวันตก', 'ภาคตะวันตก', 'west'] },
 ];
+
+/** เขตที่ทีมมีจริง (F1–F5) — แถวเขตอื่นในไฟล์เดิม เช่น West ไม่นำมาแสดง/ไม่นับว่ายังไม่กรอก */
+function isPriceZone_(key) {
+  return PRICE_ZONES.some(function (z) { return z.key === key; });
+}
 
 function priceFish_(key) {
   return PRICE_FISH.find(function (f) { return f.key === key; }) || { key: key, th: key, sizes: [], aliases: [] };
@@ -119,6 +123,7 @@ function readPrices_() {
       w: Number(v[7]), price: parseNumber_(v[8]), at: v[9] && typeof v[9].getTime === 'function' ? v[9] : null, by: cleanText_(v[10]),
     };
     if (!r.fish || !r.zone || !r.size || !(r.y > 2000) || !(r.m >= 1 && r.m <= 12) || !(r.w >= 1 && r.w <= 5) || isNaN(r.price)) return;
+    if (!isPriceZone_(r.zone)) return;
     r.id = r.y * 1000 + r.m * 10 + r.w;
     out.push(r);
   });
@@ -210,6 +215,7 @@ function importPriceTable_(found, now) {
     week: col('week'), price: col('price'), at: col('updatedat'), by: col('updatedby') };
   const list = [];
   let skipped = 0;
+  let otherZone = 0;
   found.rows.forEach(function (v) {
     let m = c.mnum >= 0 ? Number(v[c.mnum]) : NaN;
     if (!(m >= 1 && m <= 12) && c.month >= 0) m = EN_MONTHS.indexOf(String(v[c.month]).slice(0, 3)) + 1;
@@ -221,6 +227,7 @@ function importPriceTable_(found, now) {
       skipped++;
       return;
     }
+    if (!isPriceZone_(r.zone)) { otherZone++; return; }
     r.id = r.y * 1000 + r.m * 10 + r.w;
     list.push(r);
   });
@@ -231,6 +238,7 @@ function importPriceTable_(found, now) {
   const latest = list.reduce(function (a, r) { return r.id > a.id ? r : a; }, list[0]);
   return '✅ นำเข้าราคาปลาแล้วค่ะ\n📋 ' + fmtNum_(list.length, 0) + ' แถว (ใหม่ ' + fmtNum_(res.added, 0) + ' · อัปเดต ' + fmtNum_(res.updated, 0) + ')' +
     (skipped ? ' · ข้าม ' + skipped + ' แถวที่ข้อมูลไม่ครบ' : '') +
+    (otherZone ? '\n⏭️ ข้าม ' + fmtNum_(otherZone, 0) + ' แถวของเขตที่ไม่ใช่ F1–F5 (เช่น ตะวันตก)' : '') +
     '\n🐟 ปลา ' + fish.length + ' ชนิด · 📍 ' + zones.length + ' เขต' +
     '\n📅 ข้อมูลล่าสุด ' + pricePeriodLabel_(latest) + '\n\nดูราคา: พิมพ์ ราคาปลา';
 }
@@ -511,7 +519,7 @@ function fishPriceTable_(st, fish, zones) {
 }
 
 const PRICE_LEGEND = 'บาท/กก. · ราคาล่าสุดที่บันทึก (▲▼ เทียบรอบก่อน)\n' +
-  'F1 เหนือ · F2 อีสาน · F3 ตะวันออก · F4 กลาง · F5 ใต้ · ตต. ตะวันตก';
+  'F1 เหนือ · F2 อีสาน · F3 ตะวันออก · F4 กลาง · F5 ใต้';
 
 // ---------------------------------------------------------------- การ์ด
 
@@ -747,7 +755,7 @@ function handlePriceMessage_(pm, sender, now) {
   if (!zone) {
     return '❓ ราคานี้ของเขตไหนคะ? พิมพ์ใหม่ใส่เขตด้วย เช่น\nราคา ' + pm.fish.th + ' F5\n' +
       pm.pairs.map(function (p) { return p.raw + ':' + fmtPrice_(p.price); }).join('\n') +
-      '\n\nเขต: F1 เหนือ · F2 อีสาน · F3 ตะวันออก\nF4 กลาง · F5 ใต้ · ตะวันตก';
+      '\n\nเขต: F1 เหนือ · F2 อีสาน · F3 ตะวันออก\nF4 กลาง · F5 ใต้';
   }
   // รอบที่บันทึก: สัปดาห์นี้ (หรือที่ระบุ)
   const cur = pricePeriodOf_(now);
@@ -855,7 +863,7 @@ function priceHelpMessage_() {
     line('2ตัว · 3ตัว · 4ตัว · 5ตัว', { margin: 'none' }),
     fxSection_('📍 เขต'),
     line('F1 เหนือ · F2 อีสาน · F3 ตะวันออก'),
-    line('F4 กลาง · F5 ใต้ · ตะวันตก'),
+    line('F4 กลาง · F5 ใต้'),
     fxSection_('📅 สัปดาห์ (นับจากวันที่พิมพ์)'),
     line('วันที่ 1–7 = สัปดาห์ 1 · 8–14 = สัปดาห์ 2'),
     line('วันที่ 15–21 = สัปดาห์ 3 · 22 ขึ้นไป = สัปดาห์ 4'),
