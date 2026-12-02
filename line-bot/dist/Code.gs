@@ -194,6 +194,7 @@ const COMMANDS = {
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
   pricehelp: ['คู่มือราคา', 'คู่มือราคาปลา', 'วิธีบันทึกราคา', 'วิธีบันทึกราคาปลา'],
+  friends: ['ใครแอดบอท', 'ใครแอด', 'เพื่อนบอท', 'คนแอดบอท', 'ใครแอดน้องขุนศึก'],
   allowgroup: ['อนุญาตกลุ่ม'],
   revokegroup: ['ยกเลิกกลุ่ม', 'ไม่อนุญาตกลุ่ม'],
   priceform: ['วิธีกรอกราคา', 'วิธีกรอกราคาปลา', 'ฟอร์มราคา', 'ฟอร์มราคาปลา', 'กรอกราคา', 'กรอกราคาปลา'],
@@ -214,7 +215,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['friends', 'groups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -6384,6 +6385,10 @@ function leaveChat_(id) {
 function guardAccess_(ev) {
   const source = ev.source || {};
   if (source.type === 'user') {
+    // จดว่าใครแอด/บล็อก/ทักมา (ห้องสั่งการดูด้วย "ใครแอดบอท")
+    if (ev.type === 'follow' || ev.type === 'unfollow' || ev.type === 'message') {
+      try { recordFriend_(ev); } catch (e) { console.error('บันทึกเพื่อนไม่ได้: ' + (e && e.message || e)); }
+    }
     // แชทส่วนตัว: ไม่ตอบข้อมูลใด ๆ (ตอบกลับไม่เสียโควตา)
     if (ev.replyToken && (ev.type === 'follow' || (ev.type === 'message' && ev.message))) lineReply_(ev.replyToken, ACCESS_DENIED_DM_TEXT);
     return true;
@@ -6453,6 +6458,90 @@ function allowGroupCommand_(argText, allow) {
   forgetGroup_(id);
   return '⛔ ยกเลิกกลุ่ม "' + name + '" แล้วค่ะ' + (left ? ' — น้องขุนศึกออกจากกลุ่มแล้ว' : '') +
     '\n(ถ้ามีคนเชิญกลับ น้องขุนศึกจะแจ้งไม่อนุญาตและออกเอง)';
+}
+
+// ---------------------------------------------------------------- ใครแอดน้องขุนศึกเป็นเพื่อน (บันทึกไว้ให้ห้องสั่งการดู)
+
+const FRIEND_SHEET = 'เพื่อนบอท';
+const FRIEND_HEADERS = ['แอดครั้งแรก', 'userId', 'ชื่อ LINE', 'สถานะ', 'ทักส่วนตัว (ครั้ง)', 'ล่าสุด'];
+
+/** แอดเพื่อน / บล็อก / ทักส่วนตัว → เก็บในแท็บ "เพื่อนบอท" (1 แถวต่อคน) */
+function recordFriend_(ev) {
+  const uid = ev.source && ev.source.userId;
+  if (!uid) return;
+  const now = now_();
+  const name = ev.type === 'unfollow' ? '' : lineDisplayName_(ev.source);
+  withLock_(function () {
+    const sh = sheet_(FRIEND_SHEET, FRIEND_HEADERS);
+    const data = sh.getDataRange().getValues();
+    let i = -1;
+    for (let r = 1; r < data.length; r++) if (data[r][1] === uid) { i = r; break; }
+    const row = i > 0 ? data[i].slice(0, FRIEND_HEADERS.length) : [now, uid, '', 'เป็นเพื่อน', 0, now];
+    if (name && name !== 'สมาชิก') row[2] = name;
+    if (ev.type === 'follow') row[3] = 'เป็นเพื่อน';
+    if (ev.type === 'unfollow') row[3] = 'บล็อก/ลบเพื่อน';
+    if (ev.type === 'message') row[4] = (Number(row[4]) || 0) + 1;
+    row[5] = now;
+    if (i > 0) sh.getRange(i + 1, 1, 1, FRIEND_HEADERS.length).setValues([row]);
+    else sh.appendRow(row);
+  });
+}
+
+function fmtDayTime_(d) {
+  return d && typeof d.getTime === 'function' ? d.getDate() + ' ' + TH_MONTHS_SHORT[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(-2) + ' ' + fmtTime_(d) : '-';
+}
+
+/** ห้องสั่งการ: "ใครแอดบอท" — รายชื่อคนที่แอดน้องขุนศึก + จำนวนเพื่อนทั้งหมดจาก LINE */
+function friendsCard_(now) {
+  // บัญชีที่ยืนยันแล้ว (Verified/Premium) ดึงรายชื่อเพื่อนทั้งหมดจาก LINE ได้ → เติมคนที่แอดก่อนเริ่มบันทึก
+  try {
+    const res = lineFetch_('/followers/ids?limit=300', 'get', null, true);
+    if (res.code === 200) {
+      const ids = JSON.parse(res.body).userIds || [];
+      const sh0 = spreadsheet_().getSheetByName(FRIEND_SHEET);
+      const have = sh0 ? sh0.getDataRange().getValues().map(function (r) { return r[1]; }) : [];
+      ids.filter(function (id) { return have.indexOf(id) < 0; }).slice(0, 30).forEach(function (id) {
+        recordFriend_({ type: 'follow', source: { type: 'user', userId: id } });
+      });
+    }
+  } catch (e) { console.error('ดึงรายชื่อเพื่อนไม่ได้: ' + (e && e.message || e)); }
+  // จำนวนเพื่อนทั้งหมด (ทุกบัญชีดูได้ · ข้อมูลถึงเมื่อวาน)
+  let stat = null;
+  try {
+    const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const res = lineFetch_('/insight/followers?date=' + y.getFullYear() + pad2_(y.getMonth() + 1) + pad2_(y.getDate()), 'get', null, true);
+    if (res.code === 200) {
+      const j = JSON.parse(res.body);
+      if (j.status === 'ready') stat = j;
+    }
+  } catch (e) { /* ignore */ }
+  const sh = spreadsheet_().getSheetByName(FRIEND_SHEET);
+  const rows = sh ? sh.getDataRange().getValues().slice(1).filter(function (r) { return r[1]; }) : [];
+  rows.sort(function (a, b) { return (b[5] && b[5].getTime ? b[5].getTime() : 0) - (a[5] && a[5].getTime ? a[5].getTime() : 0); });
+  const body = [];
+  if (stat) {
+    body.push(fxKV_([
+      ['เพื่อนทั้งหมด (LINE นับ)', fmtNum_(Number(stat.followers) || 0, 0) + ' คน', { bold: true }],
+      ['บล็อกแล้ว', fmtNum_(Number(stat.blocks) || 0, 0) + ' คน'],
+    ], { margin: 'none' }));
+  }
+  if (rows.length) {
+    body.push(fxSection_('👤 คนที่แอด / ทักส่วนตัว (' + rows.length + ' คน)'));
+    body.push(fxTable_([{ label: 'ชื่อ', flex: 5, wrap: true }, { label: 'แอดเมื่อ', flex: 4 }, { label: 'ทัก', flex: 1, align: 'end' }, { label: 'สถานะ', flex: 3, align: 'end' }],
+      rows.slice(0, 40).map(function (r) {
+        const active = r[3] !== 'บล็อก/ลบเพื่อน';
+        return [{ t: r[2] || '(ไม่ทราบชื่อ)' }, fmtDayTime_(r[0]), String(Number(r[4]) || 0), { t: active ? 'เพื่อน' : 'บล็อก', color: active ? FX.text : FX.muted }];
+      }), { margin: 'sm' }));
+    if (rows.length > 40) body.push(fxNote_('แสดง 40 คนล่าสุด · ทั้งหมดดูในแท็บ "' + FRIEND_SHEET + '" ของชีทบอท'));
+  } else {
+    body.push(fxNote_('ยังไม่มีใครแอด/ทักส่วนตัว หลังเริ่มบันทึก'));
+  }
+  body.push(fxNote_('บันทึกตั้งแต่อัปเดตเวอร์ชันนี้ · คนที่แอดก่อนหน้านั้น LINE ให้ดูรายชื่อได้เฉพาะบัญชีที่ยืนยันแล้ว (ป้ายฟ้า/เขียว)'));
+  body.push(fxNote_('🔒 ทุกคนที่ทักส่วนตัว ได้แค่ข้อความ "ไม่อนุญาต" — ไม่เห็นข้อมูลใด ๆ'));
+  return fxMessage_('👤 คนที่แอดน้องขุนศึก ' + rows.length + ' คน', fxBubble_({
+    title: '👤 ใครแอดน้องขุนศึกบ้าง', lines: ['ข้อมูล ณ ' + fmtDayTime_(now)], body: body,
+    footer: 'แท็บ "' + FRIEND_SHEET + '" ในชีทบอท = รายชื่อเต็ม + userId',
+  }));
 }
 
 // ---------- Schedule.gs ----------
@@ -7205,6 +7294,10 @@ function runCommand_(p, ctx) {
       return w ? '🗑️ ลบงานประจำ #' + w.id + ' ' + w.text : 'ไม่พบงานประจำนี้';
     }
 
+    case 'friends':
+      if (!isControlRoom_(ctx.source)) return null;
+      return friendsCard_(now);
+
     case 'allowgroup':
     case 'revokegroup':
       if (!isControlRoom_(ctx.source)) return null;
@@ -7345,6 +7438,7 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '  เช่น เปิดข้อความเช้า <ชื่อกลุ่ม>',
   '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
   '• อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข>',
+  '• ใครแอดบอท — รายชื่อคนที่แอดน้องขุนศึก / ทักส่วนตัว',
   '  กลุ่มที่ไม่อนุญาต: น้องขุนศึกแจ้งไม่อนุญาต ออกเอง และแจ้งห้องนี้',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',

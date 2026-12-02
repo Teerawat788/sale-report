@@ -2393,4 +2393,32 @@ test('ราคาปลา: "วิธีกรอกราคา" = ฟอร�
   assert.strictEqual(replyOf(bot, 'คู่มือราคาปลา').m.type, 'flex');
 });
 
+test('ใครแอดบอท: จดคนแอด/ทัก/บล็อก · ห้องสั่งการดูรายชื่อ + จำนวนเพื่อนจาก LINE · กลุ่มอื่นเงียบ', () => {
+  const bot = createBot({ now: D(2026, 12, 2, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
+  bot.setLineResponder((c) => {
+    if (/\/profile\/Ua$/.test(c.url)) return { code: 200, body: { displayName: 'สมชาย ทดลอง' } };
+    if (/\/profile\/Ub$/.test(c.url)) return { code: 200, body: { displayName: 'มาลี ตัวอย่าง' } };
+    if (/\/insight\/followers\?date=20261201$/.test(c.url)) return { code: 200, body: { status: 'ready', followers: 7, targetedReaches: 5, blocks: 2 } };
+    if (/\/followers\/ids/.test(c.url)) return { code: 403, body: { message: 'not verified' } };
+    return null;
+  });
+  const ev = (type, uid, text) => bot.sendEvent(Object.assign({ type, replyToken: 'rt', source: { type: 'user', userId: uid } },
+    text ? { message: { type: 'text', id: 'm' + bot.lineCalls.length, text } } : {}));
+  ev('follow', 'Ua');
+  ev('message', 'Ua', 'ยอดขาย');
+  ev('message', 'Ua', 'F5');
+  bot.setNow(D(2026, 12, 2, 11, 30));
+  ev('follow', 'Ub');
+  bot.sendEvent({ type: 'unfollow', source: { type: 'user', userId: 'Ub' } });
+  const sh = bot.sheets['เพื่อนบอท'].data;
+  assert.strictEqual(sh.length, 3, '1 แถวต่อคน');
+  assert.deepStrictEqual([sh[1][2], sh[1][3], sh[1][4]], ['สมชาย ทดลอง', 'เป็นเพื่อน', 2]);
+  assert.deepStrictEqual([sh[2][2], sh[2][3], sh[2][4]], ['มาลี ตัวอย่าง', 'บล็อก/ลบเพื่อน', 0]);
+  const card = replyOf(bot, 'ใครแอดบอท', 'Cmine');
+  assert.strictEqual(card.m.type, 'flex');
+  assert.match(card.t, /^👤 ใครแอดน้องขุนศึกบ้าง\nข้อมูล ณ 2 ธ\.ค\. 69 11:30\n\nเพื่อนทั้งหมด \(LINE นับ\) · 7 คน\nบล็อกแล้ว · 2 คน\n\n👤 คนที่แอด \/ ทักส่วนตัว \(2 คน\)\nชื่อ · แอดเมื่อ · ทัก · สถานะ\nมาลี ตัวอย่าง · 2 ธ\.ค\. 69 11:30 · 0 · บล็อก\nสมชาย ทดลอง · 2 ธ\.ค\. 69 10:00 · 2 · เพื่อน/);
+  assert.strictEqual(bot.say('ใครแอดบอท', { groupId: 'Cmain' }), null, 'นอกห้องสั่งการเงียบ');
+  assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /ใครแอดบอท — รายชื่อคนที่แอดน้องขุนศึก/);
+});
+
 console.log('\n' + passed + ' tests passed' + (process.exitCode ? ' (มีที่ล้มเหลว)' : ''));

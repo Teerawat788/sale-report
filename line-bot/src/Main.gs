@@ -551,6 +551,10 @@ function runCommand_(p, ctx) {
       return w ? '🗑️ ลบงานประจำ #' + w.id + ' ' + w.text : 'ไม่พบงานประจำนี้';
     }
 
+    case 'friends':
+      if (!isControlRoom_(ctx.source)) return null;
+      return friendsCard_(now);
+
     case 'allowgroup':
     case 'revokegroup':
       if (!isControlRoom_(ctx.source)) return null;
@@ -691,6 +695,7 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '  เช่น เปิดข้อความเช้า <ชื่อกลุ่ม>',
   '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
   '• อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข>',
+  '• ใครแอดบอท — รายชื่อคนที่แอดน้องขุนศึก / ทักส่วนตัว',
   '  กลุ่มที่ไม่อนุญาต: น้องขุนศึกแจ้งไม่อนุญาต ออกเอง และแจ้งห้องนี้',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
