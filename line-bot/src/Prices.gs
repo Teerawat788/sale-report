@@ -5,7 +5,7 @@
  *   Key | Fish | Year | Month Number | Month | Zone | Size | Week | Price | Updated At | Updated By
  * นำเข้าข้อมูลเดิม: ส่งไฟล์ Fish_Price_Record.xlsx ในห้องสั่งการ (บอทรู้เองว่าเป็นไฟล์ราคาปลา)
  *
- * พิมพ์บันทึก: ราคา ปลากะพงเป็น F5 400-500 100 500-600 105 2kg 135 (ปลากะพงแยก เป็น / นอน)   (บรรทัดละไซส์ก็ได้)
+ * พิมพ์บันทึก: ราคา ปลากะพงเป็น F5 400-500 100 500-600 105 2kg 135 (ปลากะพงแยก เป็น / ตาย)   (บรรทัดละไซส์ก็ได้)
  * สัปดาห์ = สัปดาห์ที่ 1–4 ของเดือนตามวันที่ (1–7 = 1, 8–14 = 2, 15–21 = 3, 22 ขึ้นไป = 4)
  * ดู: ราคาปลา · ราคาปลา F5 · ราคาปลานิล
  * PRICE_EMAIL (ไม่บังคับ) = ส่งแถวที่บันทึกไปอีเมล (Power Automate อัปเดตไฟล์ Excel บน OneDrive)
@@ -22,11 +22,13 @@ const SIZE_KG = ['2 kg', '3 kg', '4 kg', '5 kg', '6 kg'];
 const SIZE_PCS = ['2 p/kg', '3 p/kg', '4 p/kg', '5 p/kg'];
 
 const PRICE_FISH = [
-  // ปลากะพงแยก ปลาเป็น / ปลานอน — ข้อมูลเดิมในไฟล์ (Seabass) นับเป็นปลาเป็น
+  // ปลากะพงแยก ปลาเป็น / ปลาตาย — ข้อมูลเดิมในไฟล์ (Seabass) นับเป็นปลาเป็น
   { key: 'Seabass', th: 'ปลากะพงเป็น', sizes: SIZE_G.concat(SIZE_KG),
     aliases: ['ปลากะพงขาวเป็น', 'กะพงขาวเป็น', 'ปลากะพงเป็น', 'กะพงเป็น', 'live seabass', 'seabass live'] },
-  { key: 'Seabass Dead', th: 'ปลากะพงนอน', sizes: SIZE_G.concat(SIZE_KG),
-    aliases: ['ปลากะพงขาวนอน', 'กะพงขาวนอน', 'ปลากะพงนอน', 'กะพงนอน', 'ปลากะพงตาย', 'กะพงตาย', 'dead seabass', 'seabass dead'] },
+  { key: 'Seabass Dead', th: 'ปลากะพงตาย', sizes: SIZE_G.concat(SIZE_KG),
+    // พิมพ์ "นอน" (คำเดิม) ก็ยังรับได้
+    aliases: ['ปลากะพงขาวตาย', 'กะพงขาวตาย', 'ปลากะพงตาย', 'กะพงตาย', 'ปลากะพงขาวนอน', 'กะพงขาวนอน', 'ปลากะพงนอน', 'กะพงนอน',
+      'dead seabass', 'seabass dead'] },
   { key: 'Red-Tilapia', th: 'ปลาทับทิม', sizes: SIZE_G, aliases: ['ปลาทับทิม', 'ทับทิม', 'red-tilapia', 'red tilapia'] },
   { key: 'Tilapia', th: 'ปลานิล', sizes: SIZE_G, aliases: ['ปลานิลกระชัง', 'นิลกระชัง', 'ปลานิล', 'นิล', 'tilapia'] },
   { key: 'Pond Tilapia', th: 'ปลานิลบ่อดิน', sizes: SIZE_G,
@@ -243,7 +245,7 @@ function aliasList_(items) {
   return out.sort(function (x, y) { return y.a.length - x.a.length; });
 }
 
-/** พิมพ์แค่ "ปลากะพง" → ต้องเลือกว่า ปลาเป็น หรือ ปลานอน */
+/** พิมพ์แค่ "ปลากะพง" → ต้องเลือกว่า ปลาเป็น หรือ ปลาตาย */
 const PRICE_FISH_CHOICES = [
   { key: '', th: 'ปลากะพง', choices: ['Seabass', 'Seabass Dead'], sizes: SIZE_G.concat(SIZE_KG),
     aliases: ['ปลากะพงขาว', 'กะพงขาว', 'ปลากะพง', 'กะพง', 'seabass', 'sea bass', 'barramundi'] },
@@ -340,7 +342,7 @@ function parsePriceText_(text) {
     const a = PRICE_ZONE_ALIASES[i].a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (take(new RegExp('\\s(?:เขต\\s*)?' + a + '(?=\\s)', 'i'))) zone = PRICE_ZONE_ALIASES[i].item;
   }
-  // "ราคา ปลากะพง F5 เป็น …" → เลือกชนิดจากคำ เป็น / นอน
+  // "ราคา ปลากะพง F5 เป็น …" → เลือกชนิดจากคำ เป็น / ตาย
   if (fish && fish.choices) {
     const pick = take(/\s(เป็น|นอน|ตาย|live|dead)(?=\s)/i);
     if (pick) fish = priceFish_(/เป็น|live/i.test(pick[1]) ? fish.choices[0] : fish.choices[1]);
@@ -527,7 +529,7 @@ function priceBoardMessages_(now) {
 
 /** "ราคาปลา F5" → ราคาทุกปลาของเขตนั้น + ยังขาดตัวไหน */
 function priceZoneMessage_(now, zone, onlyFish) {
-  // onlyFish = รายชื่อชนิด (เช่น ปลากะพงเป็น + ปลากะพงนอน) หรือ null = ทุกชนิด
+  // onlyFish = รายชื่อชนิด (เช่น ปลากะพงเป็น + ปลากะพงตาย) หรือ null = ทุกชนิด
   const rows = readPrices_();
   if (!rows.length) return PRICE_EMPTY_TEXT;
   const st = priceState_(rows, now);
@@ -561,7 +563,7 @@ function priceZoneMessage_(now, zone, onlyFish) {
   }));
 }
 
-/** "ราคาปลานิล" → ปลาชนิดนั้นทุกเขต + เขตไหนยังไม่กรอก · "ราคาปลากะพง" = ปลาเป็น + ปลานอน */
+/** "ราคาปลานิล" → ปลาชนิดนั้นทุกเขต + เขตไหนยังไม่กรอก · "ราคาปลากะพง" = ปลาเป็น + ปลาตาย */
 function priceFishMessage_(now, fishKeys, name) {
   const rows = readPrices_();
   if (!rows.length) return PRICE_EMPTY_TEXT;
@@ -637,11 +639,11 @@ function handlePriceMessage_(pm, sender, now) {
   }
   if (pm.badWeek) return 'สัปดาห์ใส่ได้ 1–4 ค่ะ (1 = วันที่ 1–7 · 2 = 8–14 · 3 = 15–21 · 4 = 22 ขึ้นไป)';
   if (choices) {
-    // "ราคา ปลากะพง …" → ถามว่าปลาเป็นหรือปลานอน · ปุ่มส่งข้อความเดิมพร้อมชนิดที่เลือกให้เลย
+    // "ราคา ปลากะพง …" → ถามว่าปลาเป็นหรือปลาตาย · ปุ่มส่งข้อความเดิมพร้อมชนิดที่เลือกให้เลย
     const ask = '❓ ' + choices.map(function (f) { return f.th; }).join(' หรือ ') + ' คะ?\n' +
       'กดปุ่มด้านล่างได้เลย (ส่งราคาเดิมให้) หรือพิมพ์ใหม่ เช่น ราคา ' + choices[0].th + ' F5 400-500 100';
     const items = choices.map(function (f) { return { label: f.th, text: 'ราคา ' + f.th + pm.afterFish }; });
-    if (items.some(function (it) { return it.text.length > 300; })) return ask.replace('กดปุ่มด้านล่างได้เลย (ส่งราคาเดิมให้) หรือพิมพ์ใหม่', 'พิมพ์ใหม่ใส่ เป็น/นอน ต่อจากชื่อปลา');
+    if (items.some(function (it) { return it.text.length > 300; })) return ask.replace('กดปุ่มด้านล่างได้เลย (ส่งราคาเดิมให้) หรือพิมพ์ใหม่', 'พิมพ์ใหม่ใส่ เป็น/ตาย ต่อจากชื่อปลา');
     return {
       type: 'text', text: ask,
       quickReply: { items: items.map(function (it) { return { type: 'action', action: { type: 'message', label: it.label, text: it.text } }; }) },
@@ -735,7 +737,7 @@ const PRICE_HELP_TEXT = [
   '1.1-2 120',
   '2kg 135',
   '',
-  'ราคา ปลากะพงนอน F5 400-500 85 500-600 90',
+  'ราคา ปลากะพงตาย F5 400-500 85 500-600 90',
   'ราคา ปลานิล F1 600-700 58 700-800 60',
   'ราคา กบ F3 3ตัว 55 4ตัว 55',
   'ราคา ปลาทับทิม F4 ทุกไซส์ 85',
@@ -744,8 +746,8 @@ const PRICE_HELP_TEXT = [
   PRICE_FISH.map(function (f) { return f.th; }).join(' · '),
   '',
   '📏 ไซส์',
-  '• ปลากะพงเป็น · ปลากะพงนอน: 400-500 … 900-1000, 1.1-2, 2kg … 6kg',
-  '  (ปลากะพงต้องบอก เป็น หรือ นอน ทุกครั้ง)',
+  '• ปลากะพงเป็น · ปลากะพงตาย: 400-500 … 900-1000, 1.1-2, 2kg … 6kg',
+  '  (ปลากะพงต้องบอก เป็น หรือ ตาย ทุกครั้ง)',
   '• นิล · ทับทิม · นิลบ่อดิน · ช่อน: 400-500 … 900-1000, 1.1-2',
   '• กดคัง: 900-1000, 1.1-2, 2kg … 6kg',
   '• กบ · ดุก · สลิด: 2ตัว 3ตัว 4ตัว 5ตัว (ตัวต่อกก.)',
