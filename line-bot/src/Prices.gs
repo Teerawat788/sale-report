@@ -664,7 +664,7 @@ function priceMissingText_(now) {
     .concat(none.length ? ['❌ ยังไม่กรอก: ' + none.join(', ')] : [])
     .concat(partial.length ? ['⚠️ กรอกแล้วแต่ยังขาด'].concat(partial) : [])
     .concat(['', 'กรอกแบบนี้ (บรรทัดละไซส์)', 'ราคา ปลากะพงเป็น F5', '400-500:100', '500-600:105', '',
-      'วิธีพิมพ์: วิธีกรอกราคา · ดูราคา: ราคาปลา']).join('\n');
+      'ฟอร์มพร้อมราคาล่าสุด: วิธีกรอกราคา · ดูราคา: ราคาปลา']).join('\n');
 }
 
 /**
@@ -730,8 +730,8 @@ function handlePriceMessage_(pm, sender, now) {
   }
   if (!pm.fish) return 'ระบุชนิดปลาด้วยค่ะ เช่น\nราคา ปลากะพงเป็น F5\n400-500:100\n\nชนิดปลา: ' + PRICE_FISH.map(function (f) { return f.th; }).join(' · ');
   if (pm.multi) {
-    return '⚠️ ยังไม่ได้บันทึกค่ะ — พิมพ์ทีละชนิดปลา ทีละเขต (1 ข้อความ = 1 ปลา 1 เขต) เช่น\n' +
-      'ราคา ปลานิล F1\n600-700:58\n\nแล้วส่งอีกข้อความ\nราคา ปลานิล F2\n600-700:60';
+    return '⚠️ ยังไม่ได้บันทึกค่ะ — 1 ข้อความ = 1 เขต\nหลายปลาในเขตเดียว พิมพ์แบบนี้\n' +
+      'ราคา F1\nปลานิล\n600-700:58\nปลาทับทิม\n600-700:80\n\nขอฟอร์มพร้อมราคาล่าสุด: วิธีกรอกราคา';
   }
   if (pm.badWeek) return 'สัปดาห์ใส่ได้ 1–4 ค่ะ (1 = วันที่ 1–7 · 2 = 8–14 · 3 = 15–21 · 4 = 22 ขึ้นไป)';
   if (choices) {
@@ -821,7 +821,167 @@ function handlePriceMessage_(pm, sender, now) {
   }));
 }
 
-/** "วิธีกรอกราคา" — การ์ด: บรรทัดสั้น ไม่ตกขอบ · ตัวเลขในการ์ดไม่กลายเป็นลิงก์เบอร์โทร */
+// ---------------------------------------------------------------- ฟอร์มกรอกราคาเขตละข้อความ
+
+const PRICE_FORM_MARK = '✏️';
+
+function priceZoneFromText_(t) {
+  const s = String(t).toLowerCase().replace(/^เขต\s*/, '').trim();
+  return PRICE_ZONES.find(function (z) { return z.aliases.indexOf(s) >= 0 || z.key.toLowerCase() === s; }) || null;
+}
+
+/** ปลา + ไซส์ + ราคาล่าสุดของเขตนั้น → [{fish, sizes: [{size, price}]}] */
+function priceZoneLatest_(st, zone) {
+  const byFish = {};
+  Object.keys(st.cells).forEach(function (k) {
+    const p = k.split('||');
+    if (p[1] !== zone || !st.cells[k].cur) return;
+    (byFish[p[0]] = byFish[p[0]] || {})[p[2]] = st.cells[k].cur;
+  });
+  return orderBy_(Object.keys(byFish), PRICE_FISH).map(function (f) {
+    return { fish: f, sizes: sizeOrder_(f, Object.keys(byFish[f])).map(function (sz) { return { size: sz, row: byFish[f][sz] }; }) };
+  });
+}
+
+/** "วิธีกรอกราคา" → เขตละ 1 ข้อความ พร้อมราคาล่าสุด: คัดลอก แก้ตัวเลข แล้วส่ง = บันทึกราคาสัปดาห์นี้ */
+function priceFormMessages_(now, zones) {
+  const st = priceState_(readPrices_(), now);
+  return (zones || PRICE_ZONES.map(function (z) { return z.key; })).map(function (zk) {
+    const z = priceZone_(zk);
+    const items = priceZoneLatest_(st, zk);
+    const latest = items.reduce(function (a, it) {
+      it.sizes.forEach(function (x) { if (!a || x.row.id > a.id) a = x.row; });
+      return a;
+    }, null);
+    const lines = [PRICE_FORM_MARK + ' ' + priceZoneLabel_(zk) + ' · ' +
+      (latest ? 'ราคาล่าสุด ' + pricePeriodShort_(pricePeriod_(latest.y, latest.m, latest.w)) : 'ยังไม่มีราคา (ตัวอย่าง)') +
+      ' — คัดลอก แก้ตัวเลข แล้วส่ง', 'ราคา ' + z.f];
+    if (items.length) {
+      items.forEach(function (it, i) {
+        if (i) lines.push(''); // เว้นบรรทัดระหว่างปลา อ่าน/แก้ง่าย
+        lines.push(priceFish_(it.fish).th);
+        it.sizes.forEach(function (x) { lines.push(typedSize_(x.size) + ':' + fmtPrice_(x.row.price)); });
+      });
+    } else {
+      lines.push('ปลานิล', '600-700:58', '700-800:60');
+    }
+    return lines.join('\n');
+  });
+}
+
+/**
+ * ข้อความแบบฟอร์ม: บรรทัดแรก "ราคา F1" (เขตเดียว ไม่มีชื่อปลา) แล้วบรรทัดชื่อปลา ตามด้วย ไซส์:ราคา
+ * คืน null ถ้าไม่ใช่แบบนี้ (ไปใช้แบบเดิม 1 ปลา 1 เขต)
+ */
+function parsePriceForm_(text) {
+  const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); })
+    .filter(function (l) { return l && l.indexOf(PRICE_FORM_MARK) !== 0; });
+  if (lines.length < 2) return null;
+  const head = parsePriceText_(lines[0]);
+  if (!head || head.fish || !head.zone || head.pairs.length || head.leftover) return null;
+  const sections = [];
+  let cur = null;
+  let orphan = [];
+  for (let i = 1; i < lines.length; i++) {
+    const clean = lines[i].replace(/^[-•*·▪🐟\s]+/, '').replace(/[:：]\s*$/, '');
+    const f = matchFishPrefix_(clean);
+    if (f) {
+      cur = { fish: f.fish, lines: [] };
+      sections.push(cur);
+      const rest = clean.slice(f.used).trim();
+      if (rest) cur.lines.push(rest);
+    } else if (cur) cur.lines.push(lines[i]);
+    else orphan.push(lines[i]);
+  }
+  if (!sections.length) return null;
+  return { zone: head.zone, headRest: lines[0].replace(/^ราคา/, ''), sections: sections, orphan: orphan.join(' ') };
+}
+
+/** บันทึกทั้งฟอร์ม (หลายปลา 1 เขต) → การ์ดสรุปใบเดียว */
+function handlePriceForm_(form, sender, now) {
+  const zone = form.zone;
+  const per = pricePeriodOf_(now);
+  const head = parsePriceText_(('ราคา ' + form.headRest).trim());
+  let target = per;
+  if (head && (head.week || head.month)) {
+    if (head.badWeek) return 'สัปดาห์ใส่ได้ 1–4 ค่ะ (1 = วันที่ 1–7 · 2 = 8–14 · 3 = 15–21 · 4 = 22 ขึ้นไป)';
+    const m = head.month || per.m;
+    const y = head.year || (m > per.m ? per.y - 1 : per.y);
+    if (!head.week && !(y === per.y && m === per.m)) return 'บันทึกย้อนหลังต้องระบุสัปดาห์ด้วยค่ะ เช่น\nราคา ' + zone.f + ' สัปดาห์ 4 ' + TH_MONTHS_SHORT[m - 1];
+    target = pricePeriod_(y, m, head.week || per.w);
+    if (target.id > per.id) return 'ยังไม่ถึง' + pricePeriodLabel_(target) + 'ค่ะ (ตอนนี้ ' + pricePeriodLabel_(per) + ')';
+  }
+  const before = readPrices_();
+  const ok = [];
+  const bad = [];
+  const done = [];
+  form.sections.forEach(function (sec) {
+    let fish = sec.fish;
+    if (fish.choices) {
+      bad.push(fish.th + ' — ระบุ ' + fish.choices.map(function (k) { return priceFish_(k).th; }).join(' หรือ '));
+      return;
+    }
+    const pm = parsePriceText_('ราคา ' + fish.th + ' ' + zone.f + '\n' + sec.lines.join('\n'));
+    if (!pm || !pm.pairs.length) { bad.push(fish.th + ' — ไม่มีราคา'); return; }
+    if (pm.multi) { bad.push(fish.th + ' — มีชื่อเขต/ปลาอื่นปน'); return; }
+    const rows = [];
+    pm.pairs.forEach(function (p) {
+      const size = canonPriceSize_(fish.key, p.raw);
+      if (!size) { bad.push(fish.th + ' ' + p.raw + ' — ไม่รู้จักไซส์นี้'); return; }
+      if (!(p.price > 0 && p.price < 2000)) { bad.push(fish.th + ' ' + p.raw + ' — ราคาไม่ถูกต้อง'); return; }
+      if (size !== 'ALL' && fish.sizes.length && fish.sizes.indexOf(size) < 0) { bad.push(fish.th + ' ' + p.raw + ' — ไม่มีไซส์นี้'); return; }
+      (size === 'ALL' ? fish.sizes : [size]).forEach(function (sz) {
+        rows.push({ fish: fish.key, y: target.y, m: target.m, zone: zone.key, size: sz, w: target.w, price: p.price, by: sender.name });
+      });
+    });
+    if (pm.leftover) bad.push(fish.th + ' ไม่เข้าใจ: ' + truncate_(pm.leftover, 40));
+    const latest = {};
+    rows.forEach(function (r) { latest[r.size] = r; });
+    const list = sizeOrder_(fish.key, Object.keys(latest)).map(function (sz) { return latest[sz]; });
+    if (list.length) { done.push({ fish: fish, list: list }); list.forEach(function (r) { ok.push(r); }); }
+  });
+  if (form.orphan) bad.push('ไม่เข้าใจ: ' + truncate_(form.orphan, 40) + ' (ใส่ชื่อปลาไว้บรรทัดก่อนไซส์)');
+  if (!ok.length) {
+    return '⚠️ ยังไม่ได้บันทึกค่ะ\n' + bad.map(function (b) { return '• ' + b; }).join('\n') +
+      '\n\nรูปแบบ: บรรทัดแรก ราคา ' + zone.f + ' แล้วชื่อปลา ตามด้วย ไซส์:ราคา\nขอฟอร์มพร้อมราคาล่าสุด: วิธีกรอกราคา ' + zone.f;
+  }
+  upsertPrices_(ok, now);
+  forwardPrices_(ok, now);
+  const prevOf = function (fish, size) {
+    return before.filter(function (r) { return r.fish === fish && r.zone === zone.key && r.size === size && r.id < target.id; })
+      .reduce(function (a, r) { return !a || r.id > a.id ? r : a; }, null);
+  };
+  const body = [];
+  let up = 0;
+  let down = 0;
+  done.forEach(function (d) {
+    body.push(fxSection_('🐟 ' + d.fish.th));
+    body.push(fxTable_([{ label: 'ขนาด', flex: 5, size: 'xs' }, { label: 'ราคา', flex: 3, align: 'end', size: 'xs' }, { label: 'ครั้งก่อน', flex: 3, align: 'end', size: 'xs' }],
+      d.list.map(function (r) {
+        const prev = prevOf(r.fish, r.size);
+        if (prev && r.price > prev.price) up++;
+        if (prev && r.price < prev.price) down++;
+        return [r.size, priceCell_({ cur: r, last: prev }), { t: prev ? fmtPrice_(prev.price) : '-', color: FX.muted }];
+      }), { margin: 'sm' }));
+  });
+  if (bad.length) body.push(fxNote_('⚠️ ไม่ได้บันทึก: ' + bad.join(' · '), FX.red));
+  const st = priceState_(readPrices_(), now);
+  if (target.id === st.cur.id) {
+    const s = zoneFillStatus_(st, zone.key);
+    body.push(fxNote_(s.missing.length ? '⚠️ ยังขาดสัปดาห์นี้: ' + fishNames_(s.missing) : '✅ ' + priceZoneLabel_(zone.key) + ' กรอกครบทุกชนิดที่กรอกประจำแล้ว',
+      s.missing.length ? FX.amber : FX.green));
+  }
+  const title = '✅ บันทึกราคา ' + priceZoneLabel_(zone.key);
+  return fxMessage_(title + ' ' + done.length + ' ชนิด ' + ok.length + ' ไซส์', fxBubble_({
+    title: title,
+    lines: [pricePeriodLabel_(target) + ' · ' + done.length + ' ชนิด · ' + ok.length + ' ไซส์' + (up || down ? ' · ▲' + up + ' ▼' + down : ''),
+      '👤 ' + sender.name + ' · บาท/กก.'],
+    body: body,
+    footer: 'ส่งฟอร์มซ้ำ = แก้ราคาเดิม · ดูทั้งหมด: ราคาปลา',
+  }));
+}
+
+/** "คู่มือราคาปลา" — การ์ด: บรรทัดสั้น ไม่ตกขอบ · ตัวเลขในการ์ดไม่กลายเป็นลิงก์เบอร์โทร */
 // ต่อคำด้วยตัวคั่น แต่ตัดขึ้นบรรทัดใหม่ก่อนยาวเกิน max ตัวอักษร (ไม่ตัดกลางคำ)
 function chunkJoin_(items, sep, max) {
   const out = [];
@@ -848,6 +1008,8 @@ function priceHelpMessage_() {
     example(['ราคา ปลากะพงเป็น F5', '400-500:100', '500-600:105', '1.1-2:120', '2kg:135']),
     example(['ราคา ปลากะพงตาย F5', '400-500:85', '500-600:90']),
     example(['ราคา กบ F3', '3ตัว:55', '4ตัว:55']),
+    line('หลายปลาในเขตเดียว: บรรทัดแรก ราคา + เขต', { color: FX.sub, margin: 'md' }),
+    example(['ราคา F5', 'ปลากะพงเป็น', '400-500:100', 'กบ', '3ตัว:55']),
     line('ราคาเดียวทุกไซส์: ราคา ปลาทับทิม F4 ทุกไซส์:85', { color: FX.sub, margin: 'md' }),
     fxSection_('🐟 ชนิดปลา'),
   ].concat(chunkJoin_(PRICE_FISH.map(function (f) { return f.th; }), ' · ', 36).map(function (t) { return line(t); })).concat([
@@ -873,6 +1035,6 @@ function priceHelpMessage_() {
     title: '🐟 วิธีบันทึกราคาปลา',
     lines: ['พิมพ์ในกลุ่ม หรือแชทส่วนตัวกับน้องขุนศึก'],
     body: body,
-    footer: '1 ข้อความ = 1 ปลา 1 เขต · พิมพ์ซ้ำ = แก้ราคา\nดูราคา: ราคาปลา · ราคาปลา F5 · ราคาปลานิล',
+    footer: '1 ข้อความ = 1 เขต · พิมพ์ซ้ำ = แก้ราคา\nฟอร์มพร้อมราคาล่าสุด: วิธีกรอกราคา · ดูราคา: ราคาปลา',
   }));
 }
