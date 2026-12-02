@@ -36,6 +36,8 @@ const COMMANDS = {
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
   pricehelp: ['คู่มือราคา', 'คู่มือราคาปลา', 'วิธีบันทึกราคา', 'วิธีบันทึกราคาปลา'],
+  allowgroup: ['อนุญาตกลุ่ม'],
+  revokegroup: ['ยกเลิกกลุ่ม', 'ไม่อนุญาตกลุ่ม'],
   priceform: ['วิธีกรอกราคา', 'วิธีกรอกราคาปลา', 'ฟอร์มราคา', 'ฟอร์มราคาปลา', 'กรอกราคา', 'กรอกราคาปลา'],
   sendprices: ['ส่งราคาปลา', 'ส่งราคา'],
   remindprices: ['เตือนราคาปลา', 'เตือนราคา'],
@@ -114,6 +116,7 @@ function parseCommand_(text) {
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if (cmd === 'birthday' && args.length > 1) return null;
   if (cmd === 'priceform' && args.length > 1) return null;
+  if ((cmd === 'allowgroup' || cmd === 'revokegroup') && args.length > 8) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
       args.length > 8) return null;

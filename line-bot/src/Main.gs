@@ -40,6 +40,9 @@ function handleEvent_(ev) {
   const source = ev.source || {};
   const registered = prop_('GROUP_ID', '');
 
+  // ข้อมูลองค์กร: ไม่คุยส่วนตัว · กลุ่มที่ห้องสั่งการไม่ได้อนุญาต → แจ้งไม่อนุญาตแล้วออก (Groups.gs)
+  if (guardAccess_(ev)) return;
+
   // จำกลุ่มที่น้องขุนศึกอยู่ (ข้อความเช้าส่งทุกกลุ่ม) — ถูกเชิญออกจากกลุ่ม = ลืม
   if (ev.type === 'leave') {
     try { forgetGroup_(chatId_(source)); } catch (e) { console.error('ลืมกลุ่มไม่ได้: ' + (e && e.message || e)); }
@@ -48,11 +51,6 @@ function handleEvent_(ev) {
   try { rememberGroup_(source); } catch (e) { console.error('จำกลุ่มไม่ได้: ' + (e && e.message || e)); }
   if (isControlRoom_(source)) { try { rememberAdmin_(source.userId); } catch (e) { /* ignore */ } }
 
-  // มีคนแอดน้องขุนศึกเป็นเพื่อน → ทักทาย + บอกว่าคุยส่วนตัวได้
-  if (ev.type === 'follow') {
-    if (ev.replyToken) lineReply_(ev.replyToken, dmAllowed_(source.userId) ? withQuickReply_(dmWelcomeText_(), DM_QUICK) : DM_LOCKED_TEXT);
-    return;
-  }
 
   if (ev.type === 'join') {
     const morning = morningToAllGroups_()
@@ -553,6 +551,11 @@ function runCommand_(p, ctx) {
       return w ? '🗑️ ลบงานประจำ #' + w.id + ' ' + w.text : 'ไม่พบงานประจำนี้';
     }
 
+    case 'allowgroup':
+    case 'revokegroup':
+      if (!isControlRoom_(ctx.source)) return null;
+      return allowGroupCommand_(p.argText, p.cmd === 'allowgroup');
+
     case 'groups':
       if (!adminAllowed_(ctx)) return null;
       return groupsCard_(now);
@@ -662,7 +665,7 @@ const HELP_TEXT = [
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
-  '💬 แอดน้องขุนศึกเป็นเพื่อน คุยส่วนตัวได้เหมือนในกลุ่มค่ะ',
+  '🔒 ข้อมูลองค์กร: ใช้ได้เฉพาะกลุ่มที่ผู้สั่งการอนุญาต (ไม่คุยส่วนตัว)',
 ].join('\n');
 
 // เมนูห้องสั่งการ — เพิ่มคำสั่งของผู้ดูแล
@@ -687,6 +690,8 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใส่เลขหรือชื่อกลุ่ม)',
   '  เช่น เปิดข้อความเช้า <ชื่อกลุ่ม>',
   '• ตั้งกลุ่มหลัก 2 — เปลี่ยนกลุ่มหลัก',
+  '• อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข>',
+  '  กลุ่มที่ไม่อนุญาต: น้องขุนศึกแจ้งไม่อนุญาต ออกเอง และแจ้งห้องนี้',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
   '• ประกาศ <ข้อความ> (ใส่ @All ได้)',

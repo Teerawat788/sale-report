@@ -1,3 +1,5 @@
+// กลุ่มทดสอบที่ห้องสั่งการอนุญาตไว้แล้ว (Cstranger = กลุ่มที่ไม่ได้รับอนุญาต)
+const TEST_ALLOWED = ['Cteam2', 'Cother', 'Cf3', 'Csmall', 'Cgroup1', 'Csouth', 'Cleft', 'Cb', 'Ctest', 'Cf5', 'Cbig', 'Ca', 'Cgroup2', 'Cx', 'Cteam', 'Cgone', 'Rroom1'];
 // โหลดไฟล์ .gs ใน Node พร้อม mock ของ Google Apps Script และ LINE API เพื่อทดสอบในเครื่อง
 const fs = require('fs');
 const path = require('path');
@@ -50,7 +52,7 @@ function parseCsv(text) {
 }
 
 function createBot(opts = {}) {
-  const props = Object.assign(Object.assign({ LINE_CHANNEL_ACCESS_TOKEN: 'test-token' }, opts.dashboard ? { USE_DASHBOARD_JSON: 'true' } : {}), opts.props || {});
+  const props = Object.assign(Object.assign({ LINE_CHANNEL_ACCESS_TOKEN: 'test-token', ALLOWED_GROUPS: JSON.stringify(TEST_ALLOWED) }, opts.dashboard ? { USE_DASHBOARD_JSON: 'true' } : {}), opts.props || {});
   const cache = {};
   const sheets = {};
   const events = [];
@@ -263,4 +265,4 @@ const folderObj = () => ctx.DriveApp._folder();
   };
 }
 
-module.exports = { createBot };
+module.exports = { createBot, TEST_ALLOWED };

@@ -68,7 +68,7 @@ function morningTargets_() {
   if (!morningToAllGroups_()) return out;
   const groups = knownGroups_();
   Object.keys(groups).forEach(function (id) {
-    if (id === main || id === upload || groups[id].off || out.indexOf(id) >= 0) return;
+    if (id === main || id === upload || groups[id].off || out.indexOf(id) >= 0 || !isAllowedChat_(id)) return;
     out.push(id);
   });
   return out;
@@ -361,9 +361,10 @@ function groupsCard_(now) {
     let name = groupName_(g.id);
     if (name && groups[g.id] && groups[g.id].name !== truncate_(name, 40)) names[g.id] = truncate_(name, 40);
     if (!name) name = (groups[g.id] && groups[g.id].name) || (count === null ? '(น้องขุนศึกไม่ได้อยู่ในกลุ่มนี้แล้ว?)' : 'กลุ่มไม่มีชื่อ');
-    const gets = g.main || (!g.control && !g.off && all);
+    const gets = g.main || (!g.control && !g.off && all && isAllowedChat_(g.id));
     if (gets) { if (count === null) unknownCost = true; else cost += count; }
-    const status = g.main ? '⭐ หลัก' : g.control ? '🛠️ สั่งการ' : !all ? '—' : g.off ? '🔕 ปิด' : '✅ รับ';
+    const denied = !g.main && !g.control && !isAllowedChat_(g.id);
+    const status = g.main ? '⭐ หลัก' : g.control ? '🛠️ สั่งการ' : denied ? '⛔ ไม่อนุญาต' : !all ? '—' : g.off ? '🔕 ปิด' : '✅ รับ';
     return [String(i + 1), { t: name }, count === null ? '-' : fmtNum_(count, 0), { t: status, color: gets ? FX.green : FX.sub }];
   });
   if (Object.keys(names).length) {
@@ -399,7 +400,7 @@ function groupsCard_(now) {
     lines: [all ? 'ข้อความเช้า ' + morningWhenText_() + ' · ส่งยอด · ประกาศ · แจ้งเตือน → ทุกกลุ่มที่ ✅'
       : 'ข้อความที่น้องขุนศึกส่งเอง ส่งเฉพาะกลุ่มหลัก (ALL_GROUPS / LOCK_GROUPS)'],
     body: body,
-    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใช้ชื่อกลุ่มแทนเลขได้)\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\nกลุ่มที่ไม่อยู่ในรายการ: พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง',
+    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใช้ชื่อกลุ่มแทนเลขได้)\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\n🔒 อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข> (กลุ่มอื่นบอทออกเอง)',
   }));
 }
 
@@ -511,3 +512,129 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
 const ADMIN_ONLY_CMDS = ['sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
+
+// ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
+//
+// • ไม่คุยส่วนตัว (1:1) — ใครแอดเป็นเพื่อน/ทักมา ตอบว่าไม่อนุญาต ไม่ส่งข้อมูลใด ๆ
+// • ใช้ได้เฉพาะกลุ่มหลัก + ห้องสั่งการ + กลุ่มที่ห้องสั่งการอนุญาต (ALLOWED_GROUPS)
+//   ถูกเพิ่มเข้ากลุ่มอื่น → แจ้งในกลุ่มนั้นว่าไม่อนุญาต · ออกจากกลุ่มทันที · แจ้งห้องสั่งการ
+
+const ACCESS_DENIED_GROUP_TEXT = '⛔ ไม่อนุญาตให้ใช้น้องขุนศึกในกลุ่มนี้ค่ะ\n' +
+  'น้องขุนศึกเป็นบอทข้อมูลองค์กร ใช้ได้เฉพาะกลุ่มที่ผู้สั่งการอนุญาตเท่านั้น\n' +
+  'น้องขุนศึกขอออกจากกลุ่มนะคะ 🙏';
+
+const ACCESS_DENIED_DM_TEXT = '⛔ น้องขุนศึกไม่เปิดให้คุยส่วนตัวค่ะ\n' +
+  'น้องขุนศึกเป็นบอทข้อมูลองค์กร ใช้ได้เฉพาะในกลุ่มที่ผู้สั่งการอนุญาตเท่านั้น';
+
+/** กลุ่มที่ห้องสั่งการอนุญาต (นอกจากกลุ่มหลัก + ห้องสั่งการ) — ครั้งแรกตั้งจากกลุ่มที่ใช้อยู่ (ไม่รวมที่ปิดไว้) */
+function allowedGroups_() {
+  const raw = prop_('ALLOWED_GROUPS', '');
+  if (raw) return jsonListProp_('ALLOWED_GROUPS');
+  const groups = knownGroups_();
+  const seed = Object.keys(groups).filter(function (id) { return !groups[id].off; });
+  setProp_('ALLOWED_GROUPS', JSON.stringify(seed));
+  return seed;
+}
+
+/** ยังไม่ได้ตั้งห้องสั่งการ = ช่วงติดตั้ง (ใช้ได้ทุกกลุ่มเพื่อ ลงทะเบียน / กลุ่มอัปโหลด) */
+function isAllowedChat_(id) {
+  const main = prop_('GROUP_ID', '');
+  const upload = prop_('UPLOAD_GROUP_ID', '');
+  if (!upload) return true;
+  return id === main || id === upload || allowedGroups_().indexOf(id) >= 0;
+}
+
+function setAllowedGroup_(id, allow) {
+  withLock_(function () {
+    const list = allowedGroups_().filter(function (x) { return x !== id; });
+    if (allow) list.push(id);
+    setProp_('ALLOWED_GROUPS', JSON.stringify(list));
+  });
+}
+
+/** กลุ่มที่ถูกปฏิเสธล่าสุด (ไว้อนุญาตย้อนหลังด้วยชื่อ) */
+function deniedGroups_() {
+  try { return JSON.parse(prop_('DENIED_GROUPS', '{}')) || {}; } catch (e) { return {}; }
+}
+
+function leaveChat_(id) {
+  const kind = /^R/.test(id) ? 'room' : 'group';
+  return lineFetch_('/' + kind + '/' + id + '/leave', 'post', null, true).code === 200;
+}
+
+/**
+ * ตรวจก่อนทำอะไรทั้งหมด — คืน true = จัดการแล้ว (ไม่อนุญาต) ไม่ต้องทำต่อ
+ */
+function guardAccess_(ev) {
+  const source = ev.source || {};
+  if (source.type === 'user') {
+    // แชทส่วนตัว: ไม่ตอบข้อมูลใด ๆ (ตอบกลับไม่เสียโควตา)
+    if (ev.replyToken && (ev.type === 'follow' || (ev.type === 'message' && ev.message))) lineReply_(ev.replyToken, ACCESS_DENIED_DM_TEXT);
+    return true;
+  }
+  if (source.type !== 'group' && source.type !== 'room') return true;
+  const id = chatId_(source);
+  if (ev.type === 'leave') return false;
+  if (isAllowedChat_(id)) return false;
+  // กลุ่มที่ไม่ได้รับอนุญาต: แจ้ง → ออก → บอกห้องสั่งการ
+  if (ev.replyToken) lineReply_(ev.replyToken, ACCESS_DENIED_GROUP_TEXT);
+  const name = groupName_(id) || (/^R/.test(id) ? 'ห้องแชท (ไม่มีชื่อ)' : 'กลุ่มไม่มีชื่อ');
+  const count = groupMemberCount_(id);
+  const who = ev.type === 'message' && source.userId ? lineDisplayName_(source) : '';
+  const left = leaveChat_(id);
+  withLock_(function () {
+    const d = deniedGroups_();
+    d[id] = { name: truncate_(name, 40), at: isoDay_(now_()) };
+    const ids = Object.keys(d).sort(function (a, b) { return d[a].at < d[b].at ? 1 : -1; }).slice(0, 20);
+    const out = {};
+    ids.forEach(function (k) { out[k] = d[k]; });
+    setProp_('DENIED_GROUPS', JSON.stringify(out));
+    const kg = knownGroups_();
+    if (kg[id]) { delete kg[id]; saveKnownGroups_(kg); }
+  });
+  const upload = prop_('UPLOAD_GROUP_ID', '');
+  const cache = CacheService.getScriptCache();
+  if (upload && !cache.get('denied_' + id)) {
+    cache.put('denied_' + id, '1', 21600);
+    linePush_(upload, '🚨 มีการเพิ่มน้องขุนศึกเข้ากลุ่มที่ไม่ได้รับอนุญาต\n' +
+      '👥 ' + name + (count !== null ? ' (' + count + ' คน)' : '') + (who ? '\n👤 ข้อความจาก: ' + who : '') + '\n' +
+      (left ? '✅ แจ้งไม่อนุญาตและออกจากกลุ่มแล้ว' : '⚠️ ออกจากกลุ่มไม่สำเร็จ — ลบน้องขุนศึกออกจากกลุ่มนั้นเองด้วยนะคะ') +
+      '\n\nถ้าอนุญาตกลุ่มนี้: พิมพ์ อนุญาตกลุ่ม ' + name + '\nแล้วเชิญน้องขุนศึกเข้ากลุ่มใหม่');
+  }
+  return true;
+}
+
+/** ห้องสั่งการ: "อนุญาตกลุ่ม <ชื่อ/เลข>" · "ยกเลิกกลุ่ม <ชื่อ/เลข>" (ยกเลิก = ออกจากกลุ่มนั้นด้วย) */
+function allowGroupCommand_(argText, allow) {
+  const arg = String(argText || '').trim();
+  if (!arg) return 'พิมพ์ ' + (allow ? 'อนุญาตกลุ่ม' : 'ยกเลิกกลุ่ม') + ' <ชื่อกลุ่ม หรือเลขจากคำสั่ง "กลุ่ม"> ค่ะ';
+  let id = '';
+  let name = '';
+  const f = findGroupArg_(arg);
+  if (f.error === undefined) {
+    id = f.g.id;
+    name = groupLabel_(id);
+  } else if (allow) {
+    const d = deniedGroups_();
+    const key = normGroupName_(arg);
+    id = Object.keys(d).find(function (k) { return normGroupName_(d[k].name) === key; }) ||
+      (key.length >= 3 ? Object.keys(d).find(function (k) { return normGroupName_(d[k].name).indexOf(key) >= 0; }) : '') || '';
+    if (!id) return f.error || ('ไม่พบกลุ่ม "' + arg + '" ค่ะ (ดูรายชื่อ: กลุ่ม)');
+    name = d[id].name;
+  } else {
+    return f.error || null;
+  }
+  if (id === prop_('GROUP_ID', '') || id === prop_('UPLOAD_GROUP_ID', '')) {
+    return allow ? '✅ กลุ่ม "' + name + '" ใช้ได้อยู่แล้วค่ะ (กลุ่มหลัก/ห้องสั่งการ)' : '⚠️ ยกเลิกกลุ่มหลักหรือห้องสั่งการไม่ได้ค่ะ (เปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก <เลข>)';
+  }
+  if (allow) {
+    setAllowedGroup_(id, true);
+    const inGroup = groupMemberCount_(id) !== null;
+    return '✅ อนุญาตกลุ่ม "' + name + '" แล้วค่ะ' + (inGroup ? '' : '\nเชิญน้องขุนศึกเข้ากลุ่มนั้นได้เลย');
+  }
+  setAllowedGroup_(id, false);
+  const left = leaveChat_(id);
+  forgetGroup_(id);
+  return '⛔ ยกเลิกกลุ่ม "' + name + '" แล้วค่ะ' + (left ? ' — น้องขุนศึกออกจากกลุ่มแล้ว' : '') +
+    '\n(ถ้ามีคนเชิญกลับ น้องขุนศึกจะแจ้งไม่อนุญาตและออกเอง)';
+}
