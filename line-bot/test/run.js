@@ -2400,8 +2400,13 @@ test('ใครแอดบอท: จดคนแอด/ทัก/บล็อ�
     if (/\/profile\/Ub$/.test(c.url)) return { code: 200, body: { displayName: 'มาลี ตัวอย่าง' } };
     if (/\/insight\/followers\?date=20261201$/.test(c.url)) return { code: 200, body: { status: 'ready', followers: 7, targetedReaches: 5, blocks: 2 } };
     if (/\/followers\/ids/.test(c.url)) return { code: 403, body: { message: 'not verified' } };
+    if (/\/profile\/Uold$/.test(c.url)) return { code: 200, body: { displayName: 'เก่า แอดไว้ก่อน' } };
+    if (/\/profile\//.test(c.url)) return { code: 404, body: { message: 'Not found' } };
     return null;
   });
+  // คนที่พิมพ์ในกลุ่ม (แอดบอทไว้ก่อนอัปเดต / ไม่ได้แอด)
+  bot.say('สวัสดีค่ะ', { groupId: 'Cmain', userId: 'Uold' });
+  bot.say('สวัสดีค่ะ', { groupId: 'Cmain', userId: 'Unot' });
   const ev = (type, uid, text) => bot.sendEvent(Object.assign({ type, replyToken: 'rt', source: { type: 'user', userId: uid } },
     text ? { message: { type: 'text', id: 'm' + bot.lineCalls.length, text } } : {}));
   ev('follow', 'Ua');
@@ -2416,7 +2421,9 @@ test('ใครแอดบอท: จดคนแอด/ทัก/บล็อ�
   assert.deepStrictEqual([sh[2][2], sh[2][3], sh[2][4]], ['มาลี ตัวอย่าง', 'บล็อก/ลบเพื่อน', 0]);
   const card = replyOf(bot, 'ใครแอดบอท', 'Cmine');
   assert.strictEqual(card.m.type, 'flex');
-  assert.match(card.t, /^👤 ใครแอดน้องขุนศึกบ้าง\nข้อมูล ณ 2 ธ\.ค\. 69 11:30\n\nเพื่อนทั้งหมด \(LINE นับ\) · 7 คน\nบล็อกแล้ว · 2 คน\n\n👤 คนที่แอด \/ ทักส่วนตัว \(2 คน\)\nชื่อ · แอดเมื่อ · ทัก · สถานะ\nมาลี ตัวอย่าง · 2 ธ\.ค\. 69 11:30 · 0 · บล็อก\nสมชาย ทดลอง · 2 ธ\.ค\. 69 10:00 · 2 · เพื่อน/);
+  assert.match(card.t, /^👤 ใครแอดน้องขุนศึกบ้าง\nข้อมูล ณ 2 ธ\.ค\. 69 11:30\n\nเพื่อนทั้งหมด \(LINE นับ\) · 7 คน\nบล็อกแล้ว · 2 คน\n\n👤 คนที่แอด \/ ทักส่วนตัว \(3 คน\)\nชื่อ · แอดเมื่อ · ทัก · สถานะ\nมาลี ตัวอย่าง · 2 ธ\.ค\. 69 11:30 · 0 · บล็อก\nเก่า แอดไว้ก่อน · ก่อนเริ่มบันทึก · 0 · เพื่อน\nสมชาย ทดลอง · 2 ธ\.ค\. 69 10:00 · 2 · เพื่อน\n/);
+  assert.match(card.t, /❓ ยังไม่ทราบชื่ออีก 3 คน/, '7 - 2 บล็อก - 2 ที่รู้ชื่อ');
+  assert.ok(!bot.sheets['เพื่อนบอท'].data.some((r) => r[1] === 'Unot'), 'คนที่ไม่ได้แอด ไม่อยู่ในรายชื่อ');
   assert.strictEqual(bot.say('ใครแอดบอท', { groupId: 'Cmain' }), null, 'นอกห้องสั่งการเงียบ');
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /ใครแอดบอท — รายชื่อคนที่แอดน้องขุนศึก/);
 });

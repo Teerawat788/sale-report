@@ -649,7 +649,7 @@ const FRIEND_SHEET = 'เพื่อนบอท';
 const FRIEND_HEADERS = ['แอดครั้งแรก', 'userId', 'ชื่อ LINE', 'สถานะ', 'ทักส่วนตัว (ครั้ง)', 'ล่าสุด'];
 
 /** แอดเพื่อน / บล็อก / ทักส่วนตัว → เก็บในแท็บ "เพื่อนบอท" (1 แถวต่อคน) */
-function recordFriend_(ev) {
+function recordFriend_(ev, found) {
   const uid = ev.source && ev.source.userId;
   if (!uid) return;
   const now = now_();
@@ -659,7 +659,7 @@ function recordFriend_(ev) {
     const data = sh.getDataRange().getValues();
     let i = -1;
     for (let r = 1; r < data.length; r++) if (data[r][1] === uid) { i = r; break; }
-    const row = i > 0 ? data[i].slice(0, FRIEND_HEADERS.length) : [now, uid, '', 'เป็นเพื่อน', 0, now];
+    const row = i > 0 ? data[i].slice(0, FRIEND_HEADERS.length) : [found ? 'ก่อนเริ่มบันทึก' : now, uid, '', 'เป็นเพื่อน', 0, now];
     if (name && name !== 'สมาชิก') row[2] = name;
     if (ev.type === 'follow') row[3] = 'เป็นเพื่อน';
     if (ev.type === 'unfollow') row[3] = 'บล็อก/ลบเพื่อน';
@@ -668,6 +668,57 @@ function recordFriend_(ev) {
     if (i > 0) sh.getRange(i + 1, 1, 1, FRIEND_HEADERS.length).setValues([row]);
     else sh.appendRow(row);
   });
+}
+
+/** คนที่พิมพ์ในกลุ่มที่อนุญาต — ไว้ตรวจว่าใครแอดน้องขุนศึกเป็นเพื่อน (บัญชีไม่ยืนยันดึงรายชื่อเพื่อนจาก LINE ไม่ได้) */
+function rememberSeenUser_(source) {
+  const uid = source && source.userId;
+  if (!uid) return;
+  const cache = CacheService.getScriptCache();
+  if (cache.get('seen_' + uid)) return;
+  cache.put('seen_' + uid, '1', 21600);
+  const list = jsonListProp_('SEEN_USERS');
+  if (list.indexOf(uid) >= 0) return;
+  list.push(uid);
+  setProp_('SEEN_USERS', JSON.stringify(list.slice(-400)));
+}
+
+/** userId ทุกคนที่น้องขุนศึกเคยเห็น: คนพิมพ์ในกลุ่ม · ผู้ดูแล · บันทึกเข้าพบ · งาน */
+function knownUserIds_() {
+  const ids = jsonListProp_('SEEN_USERS').concat(jsonListProp_('ADMIN_USERS'));
+  const ss = spreadsheet_();
+  const col = function (name, header) {
+    const sh = ss.getSheetByName(name);
+    if (!sh) return;
+    const v = sh.getDataRange().getValues();
+    const c = v.length ? v[0].indexOf(header) : -1;
+    if (c < 0) return;
+    v.slice(1).forEach(function (r) { String(r[c] || '').split(/[\s,]+/).forEach(function (x) { if (/^U[0-9a-f]{32}$/i.test(x) || /^U\w+$/.test(x)) ids.push(x); }); });
+  };
+  try { col(VISIT_SHEET, 'userId'); } catch (e) { /* ignore */ }
+  try { col(TASK_SHEET, 'userIds'); } catch (e) { /* ignore */ }
+  return uniq_(ids.filter(Boolean));
+}
+
+/** ตรวจคนที่เคยเห็นว่าเป็นเพื่อนไหม: /profile ตอบ 200 เฉพาะคนที่แอดเพื่อนไว้ (ไม่บล็อก) */
+function discoverFriends_() {
+  const sh = spreadsheet_().getSheetByName(FRIEND_SHEET);
+  const have = sh ? sh.getDataRange().getValues().map(function (r) { return r[1]; }) : [];
+  const cache = CacheService.getScriptCache();
+  const all = knownUserIds_();
+  let checked = 0;
+  let found = 0;
+  all.filter(function (id) { return have.indexOf(id) < 0 && !cache.get('notfriend_' + id); }).slice(0, 60).forEach(function (id) {
+    checked++;
+    const res = lineFetch_('/profile/' + id, 'get', null, true);
+    if (res.code === 200) {
+      found++;
+      recordFriend_({ type: 'follow', source: { type: 'user', userId: id } }, true);
+    } else {
+      cache.put('notfriend_' + id, '1', 21600);
+    }
+  });
+  return { known: all.length, checked: checked, found: found };
 }
 
 function fmtDayTime_(d) {
@@ -688,6 +739,8 @@ function friendsCard_(now) {
       });
     }
   } catch (e) { console.error('ดึงรายชื่อเพื่อนไม่ได้: ' + (e && e.message || e)); }
+  let disc = { known: 0 };
+  try { disc = discoverFriends_(); } catch (e) { console.error('ตรวจเพื่อนไม่ได้: ' + (e && e.message || e)); }
   // จำนวนเพื่อนทั้งหมด (ทุกบัญชีดูได้ · ข้อมูลถึงเมื่อวาน)
   let stat = null;
   try {
@@ -713,13 +766,20 @@ function friendsCard_(now) {
     body.push(fxTable_([{ label: 'ชื่อ', flex: 5, wrap: true }, { label: 'แอดเมื่อ', flex: 4 }, { label: 'ทัก', flex: 1, align: 'end' }, { label: 'สถานะ', flex: 3, align: 'end' }],
       rows.slice(0, 40).map(function (r) {
         const active = r[3] !== 'บล็อก/ลบเพื่อน';
-        return [{ t: r[2] || '(ไม่ทราบชื่อ)' }, fmtDayTime_(r[0]), String(Number(r[4]) || 0), { t: active ? 'เพื่อน' : 'บล็อก', color: active ? FX.text : FX.muted }];
+        return [{ t: r[2] || '(ไม่ทราบชื่อ)' }, typeof r[0] === 'string' ? { t: r[0], color: FX.muted } : fmtDayTime_(r[0]),
+          String(Number(r[4]) || 0), { t: active ? 'เพื่อน' : 'บล็อก', color: active ? FX.text : FX.muted }];
       }), { margin: 'sm' }));
     if (rows.length > 40) body.push(fxNote_('แสดง 40 คนล่าสุด · ทั้งหมดดูในแท็บ "' + FRIEND_SHEET + '" ของชีทบอท'));
   } else {
     body.push(fxNote_('ยังไม่มีใครแอด/ทักส่วนตัว หลังเริ่มบันทึก'));
   }
-  body.push(fxNote_('บันทึกตั้งแต่อัปเดตเวอร์ชันนี้ · คนที่แอดก่อนหน้านั้น LINE ให้ดูรายชื่อได้เฉพาะบัญชีที่ยืนยันแล้ว (ป้ายฟ้า/เขียว)'));
+  const active = rows.filter(function (r) { return r[3] !== 'บล็อก/ลบเพื่อน'; }).length;
+  const unknown = stat ? Math.max(0, (Number(stat.followers) || 0) - (Number(stat.blocks) || 0) - active) : 0;
+  if (unknown) {
+    body.push(fxNote_('❓ ยังไม่ทราบชื่ออีก ' + unknown + ' คน — เป็นคนที่ไม่เคยพิมพ์ในกลุ่มทีมเลย ' +
+      'น้องขุนศึกจะรู้ชื่อเมื่อคนนั้นพิมพ์ในกลุ่ม หรือทักส่วนตัวมา', FX.amber));
+  }
+  body.push(fxNote_('ตรวจจากคนที่เคยพิมพ์ในกลุ่มทีม ' + disc.known + ' คน · "ก่อนเริ่มบันทึก" = แอดไว้ก่อนอัปเดตนี้ (ไม่ทราบวันที่)'));
   body.push(fxNote_('🔒 ทุกคนที่ทักส่วนตัว ได้แค่ข้อความ "ไม่อนุญาต" — ไม่เห็นข้อมูลใด ๆ'));
   return fxMessage_('👤 คนที่แอดน้องขุนศึก ' + rows.length + ' คน', fxBubble_({
     title: '👤 ใครแอดน้องขุนศึกบ้าง', lines: ['ข้อมูล ณ ' + fmtDayTime_(now)], body: body,

@@ -49,6 +49,7 @@ function handleEvent_(ev) {
     return;
   }
   try { rememberGroup_(source); } catch (e) { console.error('จำกลุ่มไม่ได้: ' + (e && e.message || e)); }
+  try { rememberSeenUser_(source); } catch (e) { /* ignore */ }
   if (isControlRoom_(source)) { try { rememberAdmin_(source.userId); } catch (e) { /* ignore */ } }
 
 
