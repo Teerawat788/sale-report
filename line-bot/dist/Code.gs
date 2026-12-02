@@ -4326,16 +4326,24 @@ function parseVisitText_(text) {
   let kw = null;
   let head = '';
   let filler = '';
-  for (let k = 0; k < VISIT_KEYWORDS.length && !kw; k++) {
-    const w = VISIT_KEYWORDS[k].word;
-    if (firstLine.indexOf(w) !== 0) continue;
-    let after = firstLine.slice(w.length);
-    const f = VISIT_FILLERS.find(function (x) { return after.indexOf(x) === 0; });
-    if (f) { filler = f; after = after.slice(f.length); }
-    if (after && !/^\s/.test(after)) continue;
-    kw = VISIT_KEYWORDS[k];
-    head = after.trim();
-  }
+  // รอบแรก: ต้องเว้นวรรคหลังคำขึ้นต้น · รอบสอง (ไม่เจอ): ไม่เว้นวรรคก็ได้ ("เข้าพบสมมติฟาร์ม")
+  // รอบสองรับเฉพาะเมื่อมีรายละเอียดบรรทัดถัดไป หรือใส่เขตต่อท้ายเลย (F3…) และไม่ใช่คำสั้นที่ใช้แชทบ่อย ("ติดตาม" / "เยี่ยม")
+  [false, true].forEach(function (allowGlued) {
+    for (let k = 0; k < VISIT_KEYWORDS.length && !kw; k++) {
+      const w = VISIT_KEYWORDS[k].word;
+      if (firstLine.indexOf(w) !== 0) continue;
+      let after = firstLine.slice(w.length);
+      const f = VISIT_FILLERS.find(function (x) { return after.indexOf(x) === 0; });
+      const fill = f || '';
+      if (f) after = after.slice(f.length);
+      if (after && !/^\s/.test(after)) {
+        if (!allowGlued || VISIT_KEYWORDS[k].strict || !(body || /^(?:f|fish)\s*[1-5]/i.test(after))) continue;
+      }
+      kw = VISIT_KEYWORDS[k];
+      filler = fill;
+      head = after.trim();
+    }
+  });
   if (!kw) return null;
   // ระบุเขตต่อจากคำขึ้นต้นได้: "เข้าพบ F3 ร้าน…" / "เข้าพบ เขต 3 ร้าน…"
   let zoneTyped = '';
