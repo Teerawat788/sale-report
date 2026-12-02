@@ -400,7 +400,7 @@ const TEAM_LINKS = [
     note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/ },
   { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
     note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/ },
-  { key: 'price', prop: 'PRICE_LINK', icon: '💰', label: 'ราคาปลา', cmd: 'ราคาปลา', folder: true,
+  { key: 'price', prop: 'PRICE_LINK', icon: '💰', label: 'ราคาปลา', cmd: 'ไฟล์ราคาปลา', folder: true,
     note: 'โฟลเดอร์ราคาปลา บน OneDrive' },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });

@@ -423,14 +423,20 @@ function dropWarning_(r) {
 
 /** อ่านไฟล์ใน Drive เป็นตาราง 2 มิติ: CSV, Google Sheet, Excel */
 function readDriveTable_(file) {
+  return readDriveTables_(file)[0];
+}
+
+/** ทุกชีตในไฟล์ (Excel หลายชีต เช่น Fish_Price_Record.xlsx ที่ข้อมูลอยู่ชีตที่ 2) */
+function readDriveTables_(file) {
+  const all = function (ss) { return ss.getSheets().map(function (sh) { return sh.getDataRange().getValues(); }); };
   const mime = file.getMimeType();
   const name = file.getName();
   if (mime === 'application/vnd.google-apps.spreadsheet') {
-    return SpreadsheetApp.openById(file.getId()).getSheets()[0].getDataRange().getValues();
+    return all(SpreadsheetApp.openById(file.getId()));
   }
   if (/\.csv$/i.test(name) || /csv|text\/plain/.test(mime)) {
     const text = file.getBlob().getDataAsString('UTF-8').replace(/^﻿/, '');
-    return Utilities.parseCsv(text);
+    return [Utilities.parseCsv(text)];
   }
   if (/\.xlsx?$/i.test(name) || /spreadsheetml|ms-excel/.test(mime)) {
     // แปลง Excel เป็น Google Sheet ชั่วคราว แล้วลบทิ้ง
@@ -444,7 +450,7 @@ function readDriveTable_(file) {
     if (res.getResponseCode() !== 200) throw new Error('แปลงไฟล์ Excel ไม่ได้: ' + res.getContentText());
     const tmpId = JSON.parse(res.getContentText()).id;
     try {
-      return SpreadsheetApp.openById(tmpId).getSheets()[0].getDataRange().getValues();
+      return all(SpreadsheetApp.openById(tmpId));
     } finally {
       DriveApp.getFileById(tmpId).setTrashed(true);
     }
@@ -471,7 +477,7 @@ function importSalesFromDrive_(force, asOfOverride) {
   return importDriveFile_(latest, asOfOverride);
 }
 
-function importDriveFile_(file, asOfOverride) {
+function importDriveFile_(file, asOfOverride, table) {
   const asOf = asOfOverride || asOfFromFileName_(file.getName(), file.getLastUpdated());
   // แก้วันที่ไฟล์ที่นำเข้าไปแล้ว ("อัปเดตยอด 1/12"): ย้ายยอดทุกไฟล์ที่ลงวันที่เดิมไปวันที่ใหม่ด้วย
   // (เช่น ไฟล์รายเขต + รายลูกค้าที่ export วันเดียวกัน) ไม่ให้ยอดผิดค้างอยู่ที่วันที่เดิม
@@ -482,7 +488,7 @@ function importDriveFile_(file, asOfOverride) {
   if (asOfOverride && last && last.asOf !== asOf.getTime() && now_().getTime() - (last.at || 0) < 3 * 86400000) {
     if (moveMtdDate_(new Date(last.asOf), asOf)) movedFrom = new Date(last.asOf);
   }
-  const r = importTable_(readDriveTable_(file), { asOf: asOf });
+  const r = importTable_(table || readDriveTable_(file), { asOf: asOf });
   setProp_('LAST_IMPORT_KEY', file.getId() + '@' + file.getLastUpdated().getTime());
   setProp_('LAST_IMPORT_INFO', JSON.stringify({ id: file.getId(), asOf: asOf.getTime(), at: now_().getTime() }));
   r.movedFrom = movedFrom;
@@ -498,8 +504,17 @@ function importDriveFile_(file, asOfOverride) {
 function importLineFile_(messageId, fileName) {
   const blob = lineContent_(messageId).setName(fileName);
   const file = importFolder_().createFile(blob);
+  // ไฟล์ราคาปลา (Fish_Price_Record.xlsx) → นำเข้าแท็บราคาปลา ไม่ใช่ยอดขาย
+  let tables = null;
+  try { tables = readDriveTables_(file); } catch (e) { tables = null; }
+  const price = tables && findPriceTable_(tables);
+  if (price) {
+    const msg = importPriceTable_(price, now_());
+    file.setTrashed(true); // ไม่ให้ตัวนำเข้ายอดขายรายชั่วโมงหยิบไปอ่านเป็นไฟล์ยอด
+    return msg ? { price: true, message: msg } : null;
+  }
   try {
-    return importDriveFile_(file);
+    return importDriveFile_(file, null, tables && tables[0]);
   } catch (e) {
     if (/ไม่พบคอลัมน์|ไม่มีแถวยอดขาย/.test(String(e && e.message))) {
       file.setTrashed(true);

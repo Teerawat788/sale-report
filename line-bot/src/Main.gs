@@ -87,6 +87,10 @@ function handleEvent_(ev) {
       return;
     }
     const r = importLineFile_(ev.message.id, ev.message.fileName);
+    if (r && r.price) {
+      lineReply_(ev.replyToken, [r.message].concat(priceBoardMessages_(now_())).slice(0, 5));
+      return;
+    }
     if (!r) {
       // ห้องสั่งการส่งไฟล์ที่ไม่ใช่ไฟล์ยอด → บอกให้รู้ (กลุ่มอื่นเงียบ)
       if (isControlRoom_(source)) lineReply_(ev.replyToken, 'ℹ️ ไฟล์ "' + ev.message.fileName + '" ไม่ใช่ไฟล์ยอดขายค่ะ (ไม่พบคอลัมน์ตัน/เขต) — ไม่ได้นำเข้านะคะ');
@@ -153,6 +157,13 @@ function handleEvent_(ev) {
         ['เขต F1', 'เขต F2', 'เขต F3', 'เขต F4', 'เขต F5']));
     }
     return;
+  }
+
+  // ราคาปลา: "ราคา ปลากะพง F5 400-500 100 …" = บันทึก · "ราคาปลา" / "ราคาปลา F5" / "ราคาปลานิล" = ดูราคา
+  const pm = !blocked && parsePriceText_(stripped.multiline);
+  if (pm) {
+    const priceReply = handlePriceMessage_(pm, { userId: source.userId || '', name: lineDisplayName_(source) }, now_());
+    if (priceReply) { lineReply_(ev.replyToken, priceReply); return; }
   }
 
   // ตอบเขตหลังบันทึก: "เขต F3" → ใส่เขตให้รายการล่าสุดที่ยังไม่มีเขต
@@ -322,6 +333,29 @@ function runCommand_(p, ctx) {
 
     case 'pricelink':
       return teamLinksMessage_(['price']);
+
+    case 'pricehelp':
+      return PRICE_HELP_TEXT;
+
+    case 'remindprices': {
+      if (!isControlRoom_(ctx.source)) return null;
+      const sp = splitGroupArg_(p.argText);
+      if (sp.error) return sp.error;
+      if (sp.rest) return groupNotFoundText_(sp.rest);
+      const miss = priceMissingText_(now);
+      if (!miss) return readPrices_().length ? '✅ ราคาปลาสัปดาห์นี้กรอกครบทุกเขตแล้วค่ะ ไม่ต้องเตือน' : PRICE_EMPTY_TEXT;
+      return sendOrBroadcast_(sp, [miss], 'เตือนราคาปลา');
+    }
+
+    case 'sendprices': {
+      if (!isControlRoom_(ctx.source)) return null;
+      const sp = splitGroupArg_(p.argText);
+      if (sp.error) return sp.error;
+      if (sp.rest) return groupNotFoundText_(sp.rest);
+      const msgs = priceBoardMessages_(now);
+      if (typeof msgs[0] === 'string') return msgs[0];
+      return sendOrBroadcast_(sp, msgs, 'ราคาปลา');
+    }
 
     case 'frylink':
       return teamLinksMessage_(['fry']);
@@ -601,11 +635,17 @@ const HELP_TEXT = [
   '• ดูการเข้าพบ · ดูการเข้าพบ F4 · ยังไม่ได้เข้าพบ F4',
   '• วิธีบันทึก — อธิบายวิธีพิมพ์แบบละเอียด',
   '',
+  '🐟 ราคาปลา',
+  '• ราคาปลา — ราคาทุกเขต + เขตไหนยังไม่กรอก',
+  '• ราคาปลา F5 · ราคาปลานิล — ดูรายเขต / รายชนิด',
+  '• ราคา ปลากะพง F5 400-500 100 … — บันทึกราคา',
+  '• วิธีกรอกราคา — ตัวอย่างการพิมพ์',
+  '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
   '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
   '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ราคาปลา — 4. โฟลเดอร์ราคาปลา',
+  '• ไฟล์ราคาปลา — 4. โฟลเดอร์ราคาปลา',
   '• ลิงก์ — รวมทุกลิงก์',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
@@ -639,7 +679,11 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
   '• ประกาศ <ข้อความ> (ใส่ @All ได้)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
+  '• ส่งราคาปลา — การ์ดราคา + เขตที่ยังไม่กรอก',
+  '• เตือนราคาปลา — ข้อความสั้น: เขตไหนยังไม่กรอก ขาดปลาตัวไหน',
+  '  (เตือนอัตโนมัติ: แท็บแจ้งเตือน ใส่ข้อความ {ราคาปลาขาด})',
   '• ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>',
+  '• ส่งไฟล์ Fish_Price_Record.xlsx ในห้องนี้ = นำเข้าราคาปลา',
   '',
   '🗓️ แผนงานประจำ',
   '• แผน — ดูแผน · แผน <รายการ> — ตั้งแผน',

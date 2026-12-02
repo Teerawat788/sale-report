@@ -510,4 +510,4 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
 const ADMIN_ONLY_CMDS = ['sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
-  'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain'];
+  'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
