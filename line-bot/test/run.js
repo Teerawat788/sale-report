@@ -1394,7 +1394,7 @@ function replyOf(bot, text, groupId) {
 
 test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายงาน / ผลการเลี้ยง / ข้อมูลลูกปลา แยกปุ่ม · "ลิงก์" รวมทั้ง 3 · ส่งจากห้องสั่งการ', () => {
   const bot = createBot({ now: D(2026, 11, 25, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
-  assert.match(bot.say('ลิงก์', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ไฟล์ค่ะ\n\(ผู้ดูแลใส่ REPORT_LINK \/ RESULT_LINK \/ FRY_LINK \/ PRICE_LINK ใน Script Properties\)$/);
+  assert.match(bot.say('ลิงก์', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ไฟล์ค่ะ\n\(ผู้ดูแลใส่ REPORT_LINK \/ RESULT_LINK \/ FRY_LINK ใน Script Properties\)$/);
   assert.match(bot.say('ผลการเลี้ยง', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ "ผลการเลี้ยงปลา" ค่ะ\n\(ผู้ดูแลใส่ RESULT_LINK/);
   assert.match(bot.say('ส่งลิงก์', { groupId: 'Cmine' }), /^ยังไม่ได้ตั้งลิงก์/);
   assert.strictEqual(bot.pushes().length, 0, 'ยังไม่มีลิงก์ ไม่ส่งการ์ดว่างเข้ากลุ่ม');
@@ -1428,12 +1428,12 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   ['ลิงก์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'ผลการเลี้ยงปลา'].forEach((c) => assert.deepStrictEqual(uris(replyOf(bot, c).m), [gu], c));
   ['ไฟล์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา'].forEach((c) => assert.deepStrictEqual(uris(replyOf(bot, c).m), uris(f.m), c));
 
-  // ราคาปลา = ลิงก์โฟลเดอร์ (ปุ่ม "เปิดโฟลเดอร์")
-  assert.match(bot.say('ไฟล์ราคาปลา'), /^ยังไม่ได้ตั้งลิงก์ "ราคาปลา" ค่ะ\n\(ผู้ดูแลใส่ PRICE_LINK/);
-  // ลิงก์ = ทุกลิงก์ที่ตั้งไว้ ตามลำดับ (ยังไม่ตั้งราคาปลา → ขึ้นว่ายังไม่ได้ตั้ง)
+  // ไม่มีลิงก์ราคาปลาแล้ว
+  ['ไฟล์ราคาปลา', 'โฟลเดอร์ราคาปลา', 'ลิงก์ราคาปลา'].forEach((c) => assert.strictEqual(bot.say(c), null, c));
+  // ลิงก์ = ทั้ง 3 ตามลำดับ
   const all = replyOf(bot, 'ลิงก์');
   assert.strictEqual(btns(all.m), 3);
-  assert.match(all.t, /4\. 💰 ราคาปลา[\s\S]*ยังไม่ได้ตั้งลิงก์ \(PRICE_LINK\)/);
+  assert.doesNotMatch(all.t, /PRICE_LINK|4\. /);
   assert.deepStrictEqual(uris(all.m), [uris(r.m)[0], gu, uris(f.m)[0]]);
   assert.match(all.t, /^🔗 ลิงก์ไฟล์ทีมปลา[\s\S]*1\. 📂 รายงานการเข้าพบลูกค้า[\s\S]*หรือพิมพ์: ดูรายงาน[\s\S]*2\. 🐟 ผลการเลี้ยงปลา[\s\S]*หรือพิมพ์: ผลการเลี้ยง[\s\S]*3\. 🐠 ข้อมูลลูกปลา[\s\S]*หรือพิมพ์: ข้อมูลลูกปลา/);
   ['ลิงค์', 'แบบฟอร์ม', 'ลิงก์ทั้งหมด'].forEach((c) => assert.strictEqual(replyOf(bot, c).t, all.t, c));
@@ -1445,16 +1445,13 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   assert.strictEqual(btns(bot.pushes()[0].body.messages[0]), 3);
   // เมนูมีครบ 3 ลิงก์ + ปุ่มลัด
   const menu = replyOf(bot, 'เมนู');
-  assert.match(menu.t, /ดูรายงาน — 1\.[\s\S]*ผลการเลี้ยง — 2\.[\s\S]*ข้อมูลลูกปลา — 3\.[\s\S]*ราคาปลา — 4\. โฟลเดอร์ราคาปลา[\s\S]*ลิงก์ — รวมทุกลิงก์/);
+  assert.match(menu.t, /ดูรายงาน — 1\.[\s\S]*ผลการเลี้ยง — 2\.[\s\S]*ข้อมูลลูกปลา — 3\.[\s\S]*ลิงก์ — รวมทั้ง 3 ลิงก์/);
+  assert.doesNotMatch(menu.t, /ไฟล์ราคาปลา|โฟลเดอร์ราคาปลา/);
   const qr = menu.m.quickReply.items.map((i) => i.action.text);
   ['ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา', 'ราคาปลา'].forEach((c) => assert.ok(qr.indexOf(c) >= 0, c));
-  // ตั้ง PRICE_LINK แล้ว
+  // ตั้ง PRICE_LINK ค้างไว้ก็ไม่มีผล
   bot.props.PRICE_LINK = 'https://x-my.sharepoint.com/:f:/g/personal/u_x_com/EPrice?e=1';
-  const pr = replyOf(bot, 'ไฟล์ราคาปลา');
-  assert.deepStrictEqual(uris(pr.m), ['https://x-my.sharepoint.com/:f:/g/personal/u_x_com/EPrice?e=1']);
-  assert.match(pr.t, /^💰 ราคาปลา\nไฟล์บน OneDrive[\s\S]*▸ เปิดโฟลเดอร์/);
-  ['โฟลเดอร์ราคาปลา', 'ลิงก์ราคาปลา'].forEach((c) => assert.deepStrictEqual(uris(replyOf(bot, c).m), uris(pr.m), c));
-  assert.strictEqual(btns(replyOf(bot, 'ลิงก์').m), 4);
+  assert.strictEqual(btns(replyOf(bot, 'ลิงก์').m), 3);
   assert.strictEqual(bot.say('ราคาปลาวันนี้เท่าไหร่'), null, 'แชทปกติไม่ตอบ');
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /ส่งลิงก์/);
 });

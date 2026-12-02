@@ -35,7 +35,6 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
-  pricelink: ['ไฟล์ราคาปลา', 'ลิงก์ราคาปลา', 'ลิงค์ราคาปลา', 'โฟลเดอร์ราคาปลา'],
   pricehelp: ['วิธีกรอกราคา', 'วิธีบันทึกราคา', 'วิธีกรอกราคาปลา', 'วิธีบันทึกราคาปลา'],
   sendprices: ['ส่งราคาปลา', 'ส่งราคา'],
   remindprices: ['เตือนราคาปลา', 'เตือนราคา'],
@@ -54,7 +53,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricelink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 

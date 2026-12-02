@@ -400,8 +400,6 @@ const TEAM_LINKS = [
     note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/ },
   { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
     note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/ },
-  { key: 'price', prop: 'PRICE_LINK', icon: '💰', label: 'ราคาปลา', cmd: 'ไฟล์ราคาปลา', folder: true,
-    note: 'โฟลเดอร์ราคาปลา บน OneDrive' },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
@@ -468,7 +466,7 @@ function teamLinksMessage_(keys) {
     block.push(fxText_(l.note, { size: multi ? 'xs' : 'sm', color: FX.sub, wrap: true }));
     if (l.url) {
       block.push({ type: 'button', style: 'primary', height: 'sm', color: FX.band, margin: 'md',
-        action: { type: 'uri', label: l.folder ? 'เปิดโฟลเดอร์' : 'เปิดไฟล์', uri: l.url } });
+        action: { type: 'uri', label: 'เปิดไฟล์', uri: l.url } });
     } else {
       block.push(fxText_('ยังไม่ได้ตั้งลิงก์ (' + l.prop + ')', { size: 'xs', color: FX.muted, margin: 'sm' }));
     }
@@ -481,7 +479,7 @@ function teamLinksMessage_(keys) {
     title: title,
     lines: ['ไฟล์บน OneDrive บริษัท · ทีมปลา TFM'],
     body: body,
-    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi || items[0].folder ? '' : onlyReport
+    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi ? '' : onlyReport
       ? ' · บันทึกเพิ่ม: พิมพ์ เข้าพบ / ติดตาม ในกลุ่ม'
       : ' · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด'),
   }));

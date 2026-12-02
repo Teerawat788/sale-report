@@ -25,7 +25,6 @@
  *  REPORT_LINK                (ไม่บังคับ) ลิงก์ 1: ไฟล์รายงานการเข้าพบลูกค้า (คำสั่ง "ดูรายงาน")
  *  RESULT_LINK                (ไม่บังคับ) ลิงก์ 2: ไฟล์กรอกผลการเลี้ยงปลา (คำสั่ง "ผลการเลี้ยง")
  *  FRY_LINK                   (ไม่บังคับ) ลิงก์ 3: ไฟล์กรอกข้อมูลลูกปลา (คำสั่ง "ข้อมูลลูกปลา") · "ลิงก์" = ทั้ง 3
- *  PRICE_LINK                 (ไม่บังคับ) ลิงก์ 4: โฟลเดอร์ราคาปลา (คำสั่ง "ราคาปลา")
  *  PRICE_EMAIL                (ไม่บังคับ) อีเมลรับแถวราคาปลาที่บันทึกจากแชท → Power Automate อัปเดตไฟล์ Fish_Price_Record.xlsx บน OneDrive
  *  VISIT_EMAIL                (ไม่บังคับ) อีเมลที่รับบันทึกการเข้าพบทุกครั้ง → Power Automate เพิ่มแถวในไฟล์ Excel
  *  DM_MEMBERS_ONLY            (ไม่บังคับ) false = ใครแอดน้องขุนศึกเป็นเพื่อนก็คุยส่วนตัวได้ (ค่าเริ่มต้น: เฉพาะคนที่อยู่ในกลุ่มที่มีน้องขุนศึก)
@@ -193,7 +192,6 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
-  pricelink: ['ไฟล์ราคาปลา', 'ลิงก์ราคาปลา', 'ลิงค์ราคาปลา', 'โฟลเดอร์ราคาปลา'],
   pricehelp: ['วิธีกรอกราคา', 'วิธีบันทึกราคา', 'วิธีกรอกราคาปลา', 'วิธีบันทึกราคาปลา'],
   sendprices: ['ส่งราคาปลา', 'ส่งราคา'],
   remindprices: ['เตือนราคาปลา', 'เตือนราคา'],
@@ -212,7 +210,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricelink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['groups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -4682,8 +4680,6 @@ const TEAM_LINKS = [
     note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/ },
   { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
     note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/ },
-  { key: 'price', prop: 'PRICE_LINK', icon: '💰', label: 'ราคาปลา', cmd: 'ไฟล์ราคาปลา', folder: true,
-    note: 'โฟลเดอร์ราคาปลา บน OneDrive' },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
@@ -4750,7 +4746,7 @@ function teamLinksMessage_(keys) {
     block.push(fxText_(l.note, { size: multi ? 'xs' : 'sm', color: FX.sub, wrap: true }));
     if (l.url) {
       block.push({ type: 'button', style: 'primary', height: 'sm', color: FX.band, margin: 'md',
-        action: { type: 'uri', label: l.folder ? 'เปิดโฟลเดอร์' : 'เปิดไฟล์', uri: l.url } });
+        action: { type: 'uri', label: 'เปิดไฟล์', uri: l.url } });
     } else {
       block.push(fxText_('ยังไม่ได้ตั้งลิงก์ (' + l.prop + ')', { size: 'xs', color: FX.muted, margin: 'sm' }));
     }
@@ -4763,7 +4759,7 @@ function teamLinksMessage_(keys) {
     title: title,
     lines: ['ไฟล์บน OneDrive บริษัท · ทีมปลา TFM'],
     body: body,
-    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi || items[0].folder ? '' : onlyReport
+    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi ? '' : onlyReport
       ? ' · บันทึกเพิ่ม: พิมพ์ เข้าพบ / ติดตาม ในกลุ่ม'
       : ' · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด'),
   }));
@@ -5104,8 +5100,13 @@ function parsePriceText_(text) {
   }
   // สัปดาห์ / เดือน (บันทึกย้อนหลัง)
   let week = null;
-  const wk = take(/\s(?:สัปดาห์(?:ที่)?|week|wk|w)\s*([1-5])(?=\s)/i);
-  if (wk) week = Math.min(4, Number(wk[1]));
+  let badWeek = false;
+  const wk = take(/\s(?:สัปดาห์(?:ที่)?|week|wk|w)\s*(\d{1,2})(?=\s)/i);
+  if (wk) {
+    week = Number(wk[1]);
+    if (week < 1 || week > 5) badWeek = true;
+    week = Math.min(4, Math.max(1, week));
+  }
   let month = null;
   let year = null;
   body.split(' ').some(function (t, i, arr) {
@@ -5133,7 +5134,12 @@ function parsePriceText_(text) {
     return ' ';
   });
   const leftover = body.trim();
-  return { fish: fish, zone: zone, week: week, month: month, year: year, pairs: pairs, leftover: leftover };
+  // มีชื่อปลา/เขตอื่นปนอยู่อีก = พิมพ์หลายปลาหรือหลายเขตในข้อความเดียว → ไม่บันทึก (กันราคาไปลงผิดเขต)
+  const lo = ' ' + leftover.toLowerCase() + ' ';
+  const other = PRICE_ZONE_ALIASES.concat(PRICE_FISH_ALIASES).some(function (x) {
+    return lo.indexOf(' ' + x.a + ' ') >= 0 || lo.indexOf(' เขต' + x.a + ' ') >= 0;
+  });
+  return { fish: fish, zone: zone, week: week, badWeek: badWeek, month: month, year: year, pairs: pairs, leftover: leftover, multi: other };
 }
 
 // ---------------------------------------------------------------- สรุปสถานะ
@@ -5367,6 +5373,11 @@ function handlePriceMessage_(pm, sender, now) {
     return priceBoardMessages_(now);
   }
   if (!pm.fish) return 'ระบุชนิดปลาด้วยค่ะ เช่น ราคา ปลากะพง F5 400-500 100\nชนิดปลา: ' + PRICE_FISH.map(function (f) { return f.th; }).join(' · ');
+  if (pm.multi) {
+    return '⚠️ ยังไม่ได้บันทึกค่ะ — พิมพ์ทีละชนิดปลา ทีละเขต (1 ข้อความ = 1 ปลา 1 เขต) เช่น\n' +
+      'ราคา ปลานิล F1 600-700 58\nแล้วส่งอีกข้อความ: ราคา ปลานิล F2 600-700 60';
+  }
+  if (pm.badWeek) return 'สัปดาห์ใส่ได้ 1–4 ค่ะ (1 = วันที่ 1–7 · 2 = 8–14 · 3 = 15–21 · 4 = 22 ขึ้นไป)';
   let zone = pm.zone;
   let zoneNote = '';
   if (!zone) {
@@ -6519,9 +6530,6 @@ function runCommand_(p, ctx) {
     case 'resultlink':
       return teamLinksMessage_(['result']);
 
-    case 'pricelink':
-      return teamLinksMessage_(['price']);
-
     case 'pricehelp':
       return PRICE_HELP_TEXT;
 
@@ -6833,8 +6841,7 @@ const HELP_TEXT = [
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
   '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
   '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ไฟล์ราคาปลา — 4. โฟลเดอร์ราคาปลา',
-  '• ลิงก์ — รวมทุกลิงก์',
+  '• ลิงก์ — รวมทั้ง 3 ลิงก์',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
