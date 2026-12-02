@@ -5,7 +5,7 @@
  *   Key | Fish | Year | Month Number | Month | Zone | Size | Week | Price | Updated At | Updated By
  * นำเข้าข้อมูลเดิม: ส่งไฟล์ Fish_Price_Record.xlsx ในห้องสั่งการ (บอทรู้เองว่าเป็นไฟล์ราคาปลา)
  *
- * พิมพ์บันทึก: ราคา ปลากะพงเป็น F5 400-500 100 500-600 105 2kg 135 (ปลากะพงแยก เป็น / ตาย)   (บรรทัดละไซส์ก็ได้)
+ * พิมพ์บันทึก: ราคา ปลากะพงเป็น F5 แล้วบรรทัดละ ไซส์:ราคา เช่น 400-500:100 (ปลากะพงแยก เป็น / ตาย)   (บรรทัดละไซส์ก็ได้)
  * สัปดาห์ = สัปดาห์ที่ 1–4 ของเดือนตามวันที่ (1–7 = 1, 8–14 = 2, 15–21 = 3, 22 ขึ้นไป = 4)
  * ดู: ราคาปลา · ราคาปลา F5 · ราคาปลานิล
  * PRICE_EMAIL (ไม่บังคับ) = ส่งแถวที่บันทึกไปอีเมล (Power Automate อัปเดตไฟล์ Excel บน OneDrive)
@@ -330,7 +330,9 @@ function parsePriceText_(text) {
     if (p) rest = rest.slice(p[0].length);
     else if (!/^\s/.test(rest)) return null; // "ราคาดี", "ราคาขึ้น" = แชท
   }
-  let body = ' ' + rest.replace(/[=:：]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  // ตัวคั่นที่คนชอบพิมพ์: ไซส์:ราคา · ไซส์=ราคา · ไซส์→ราคา · คั่นด้วย , ; | · มี - • หน้าบรรทัด
+  rest = rest.replace(/^[ \t]*[-•*·▪]+[ \t]+/gm, ' ').replace(/[,;|]/g, ' ');
+  let body = ' ' + rest.replace(/[=:：→>]/g, ' ').replace(/\s+/g, ' ') + ' ';
   const take = function (re) {
     const m = body.match(re);
     if (m) body = body.replace(m[0], ' ');
@@ -500,7 +502,7 @@ function priceBoardMessages_(now) {
   const lines = [pricePeriodLabel_(st.cur) + (st.lastAt ? ' · อัปเดตล่าสุด ' + fmtDate_(st.lastAt) + ' ' + fmtTime_(st.lastAt) : ' · ยังไม่มีใครกรอก')];
   const out = [fxMessage_('🐟 ราคาปลา ' + pricePeriodLabel_(st.cur) + ': กรอกครบ ' + done + '/' + zones.length + ' เขต', fxBubble_({
     title: '🐟 ราคาปลา', lines: lines, body: body,
-    footer: 'บันทึก: ราคา ปลากะพงเป็น F5 400-500 100 500-600 105 …\nวิธีพิมพ์: วิธีกรอกราคา · ดูรายเขต: ราคาปลา F5',
+    footer: 'บันทึก: ราคา ปลากะพงเป็น F5 แล้วบรรทัดละ ไซส์:ราคา เช่น 400-500:100\nวิธีพิมพ์: วิธีกรอกราคา · ดูรายเขต: ราคาปลา F5',
   }))];
   // ตารางราคา แยกชนิดปลา (รวมหลายชนิดต่อการ์ด ไม่เกินขนาดที่ LINE รับ)
   const fishKeys = orderBy_(uniq_(Object.keys(st.cells).map(function (k) { return k.split('||')[0]; })), PRICE_FISH);
@@ -559,7 +561,7 @@ function priceZoneMessage_(now, zone, onlyFish) {
   const title = '🐟 ราคาปลา · ' + priceZoneLabel_(zone);
   return fxMessage_(title + ' ' + pricePeriodLabel_(st.cur), fxBubble_({
     title: title, lines: [pricePeriodLabel_(st.cur) + ' · บาท/กก.'], body: body,
-    footer: 'บันทึก: ราคา ' + (onlyFish ? priceFish_(onlyFish[0]).th : 'ปลากะพงเป็น') + ' ' + (priceZone_(zone).f || priceZone_(zone).th) + ' 400-500 100 …\n▲▼ เทียบครั้งก่อน',
+    footer: 'บันทึก: ราคา ' + (onlyFish ? priceFish_(onlyFish[0]).th : 'ปลากะพงเป็น') + ' ' + (priceZone_(zone).f || priceZone_(zone).th) + ' แล้วบรรทัดละ ไซส์:ราคา\n▲▼ เทียบครั้งก่อน',
   }));
 }
 
@@ -608,12 +610,18 @@ function priceMissingText_(now) {
   return ['🐟 ราคาปลา ' + pricePeriodLabel_(st.cur) + ' ยังไม่ครบค่ะ']
     .concat(none.length ? ['❌ ยังไม่กรอก: ' + none.join(', ')] : [])
     .concat(partial.length ? ['⚠️ กรอกแล้วแต่ยังขาด'].concat(partial) : [])
-    .concat(['', 'กรอก: ราคา ปลากะพงเป็น F5 400-500 100 500-600 105 …', 'วิธีพิมพ์: วิธีกรอกราคา · ดูราคา: ราคาปลา']).join('\n');
+    .concat(['', 'กรอกแบบนี้ (บรรทัดละไซส์)', 'ราคา ปลากะพงเป็น F5', '400-500:100', '500-600:105', '',
+      'วิธีพิมพ์: วิธีกรอกราคา · ดูราคา: ราคาปลา']).join('\n');
 }
 
 const PRICE_EMPTY_TEXT = 'ยังไม่มีข้อมูลราคาปลาค่ะ\n• ผู้ดูแลส่งไฟล์ Fish_Price_Record.xlsx ในห้องสั่งการเพื่อนำเข้าข้อมูลเดิม\n• หรือเริ่มบันทึกได้เลย พิมพ์ วิธีกรอกราคา ดูตัวอย่าง';
 
 // ---------------------------------------------------------------- จัดการข้อความราคาปลา
+
+/** ไซส์ในไฟล์ → แบบที่พิมพ์ใน LINE: '400-500 g' → 400-500 · '2 kg' → 2kg · '3 p/kg' → 3ตัว */
+function typedSize_(size) {
+  return String(size).replace(/ g$/, '').replace(/^(1\.1-2) kg$/, '$1').replace(/^(\d+) kg$/, '$1kg').replace(/^(\d+) p\/kg$/, '$1ตัว');
+}
 
 /** คืนข้อความตอบ หรือ null (ไม่ใช่เรื่องราคาปลา → เงียบ) */
 function handlePriceMessage_(pm, sender, now) {
@@ -624,24 +632,25 @@ function handlePriceMessage_(pm, sender, now) {
       return pm.zone ? priceZoneMessage_(now, pm.zone.key, keys) : priceFishMessage_(now, keys, pm.fish.th);
     }
     if (pm.fish && /\d/.test(pm.leftover)) {
-      return 'ระบุไซส์คู่กับราคาด้วยค่ะ เช่น\nราคา ' + (choices ? choices[0].th : pm.fish.th) + ' ' + (pm.zone ? pm.zone.f || pm.zone.th : 'F5') + ' ' +
-        (pm.fish.sizes === SIZE_PCS ? '3ตัว 50 4ตัว 50' : '600-700 58 700-800 60') + '\nหรือ ทุกไซส์ 58 · ดูตัวอย่าง: วิธีกรอกราคา';
+      return 'ระบุไซส์คู่กับราคาด้วยค่ะ เช่น\nราคา ' + (choices ? choices[0].th : pm.fish.th) + ' ' + (pm.zone ? pm.zone.f || pm.zone.th : 'F5') + '\n' +
+        (pm.fish.sizes || SIZE_G).slice(0, 2).map(function (z, i) { return typedSize_(z) + ':' + (58 + 2 * i); }).join('\n') +
+        '\n\nราคาเดียวทุกไซส์: ทุกไซส์:58\nดูตัวอย่าง: วิธีกรอกราคา';
     }
     if (pm.leftover) return null; // มีคำอื่นปน = แชทปกติ
     if (pm.zone) return priceZoneMessage_(now, pm.zone.key, pm.fish ? [pm.fish.key] : null);
     if (pm.fish) return priceFishMessage_(now, [pm.fish.key]);
     return priceBoardMessages_(now);
   }
-  if (!pm.fish) return 'ระบุชนิดปลาด้วยค่ะ เช่น ราคา ปลากะพงเป็น F5 400-500 100\nชนิดปลา: ' + PRICE_FISH.map(function (f) { return f.th; }).join(' · ');
+  if (!pm.fish) return 'ระบุชนิดปลาด้วยค่ะ เช่น\nราคา ปลากะพงเป็น F5\n400-500:100\n\nชนิดปลา: ' + PRICE_FISH.map(function (f) { return f.th; }).join(' · ');
   if (pm.multi) {
     return '⚠️ ยังไม่ได้บันทึกค่ะ — พิมพ์ทีละชนิดปลา ทีละเขต (1 ข้อความ = 1 ปลา 1 เขต) เช่น\n' +
-      'ราคา ปลานิล F1 600-700 58\nแล้วส่งอีกข้อความ: ราคา ปลานิล F2 600-700 60';
+      'ราคา ปลานิล F1\n600-700:58\n\nแล้วส่งอีกข้อความ\nราคา ปลานิล F2\n600-700:60';
   }
   if (pm.badWeek) return 'สัปดาห์ใส่ได้ 1–4 ค่ะ (1 = วันที่ 1–7 · 2 = 8–14 · 3 = 15–21 · 4 = 22 ขึ้นไป)';
   if (choices) {
     // "ราคา ปลากะพง …" → ถามว่าปลาเป็นหรือปลาตาย · ปุ่มส่งข้อความเดิมพร้อมชนิดที่เลือกให้เลย
     const ask = '❓ ' + choices.map(function (f) { return f.th; }).join(' หรือ ') + ' คะ?\n' +
-      'กดปุ่มด้านล่างได้เลย (ส่งราคาเดิมให้) หรือพิมพ์ใหม่ เช่น ราคา ' + choices[0].th + ' F5 400-500 100';
+      'กดปุ่มด้านล่างได้เลย (ส่งราคาเดิมให้) หรือพิมพ์ใหม่ เช่น\nราคา ' + choices[0].th + ' F5\n400-500:100';
     const items = choices.map(function (f) { return { label: f.th, text: 'ราคา ' + f.th + pm.afterFish }; });
     if (items.some(function (it) { return it.text.length > 300; })) return ask.replace('กดปุ่มด้านล่างได้เลย (ส่งราคาเดิมให้) หรือพิมพ์ใหม่', 'พิมพ์ใหม่ใส่ เป็น/ตาย ต่อจากชื่อปลา');
     return {
@@ -657,8 +666,9 @@ function handlePriceMessage_(pm, sender, now) {
     if (zone) zoneNote = ' (เขตประจำของคุณ)';
   }
   if (!zone) {
-    return '❓ ราคานี้ของเขตไหนคะ? พิมพ์ใหม่ใส่เขตด้วย เช่น\nราคา ' + pm.fish.th + ' F5 ' + pm.pairs.map(function (p) { return p.raw + ' ' + fmtPrice_(p.price); }).join(' ') +
-      '\nเขต: F1 เหนือ · F2 อีสาน · F3 ตะวันออก · F4 กลาง · F5 ใต้ · ตะวันตก';
+    return '❓ ราคานี้ของเขตไหนคะ? พิมพ์ใหม่ใส่เขตด้วย เช่น\nราคา ' + pm.fish.th + ' F5\n' +
+      pm.pairs.map(function (p) { return p.raw + ':' + fmtPrice_(p.price); }).join('\n') +
+      '\n\nเขต: F1 เหนือ · F2 อีสาน · F3 ตะวันออก\nF4 กลาง · F5 ใต้ · ตะวันตก';
   }
   // รอบที่บันทึก: สัปดาห์นี้ (หรือที่ระบุ)
   const cur = pricePeriodOf_(now);
@@ -667,7 +677,9 @@ function handlePriceMessage_(pm, sender, now) {
   if (pm.month) {
     m = pm.month;
     y = pm.year || (m > cur.m ? cur.y - 1 : cur.y);
-    if (!pm.week && !(y === cur.y && m === cur.m)) return 'บันทึกย้อนหลังต้องระบุสัปดาห์ด้วยค่ะ เช่น ราคา ' + pm.fish.th + ' F5 สัปดาห์ 4 ' + TH_MONTHS_SHORT[m - 1] + ' 400-500 100';
+    if (!pm.week && !(y === cur.y && m === cur.m)) {
+      return 'บันทึกย้อนหลังต้องระบุสัปดาห์ด้วยค่ะ เช่น\nราคา ' + pm.fish.th + ' F5 สัปดาห์ 4 ' + TH_MONTHS_SHORT[m - 1] + '\n400-500:100';
+    }
   }
   const per = pricePeriod_(y, m, pm.week || (y === cur.y && m === cur.m ? cur.w : 4));
   if (per.id > cur.id) return 'ยังไม่ถึง' + pricePeriodLabel_(per) + 'ค่ะ (ตอนนี้ ' + pricePeriodLabel_(cur) + ')';
@@ -722,40 +734,58 @@ function handlePriceMessage_(pm, sender, now) {
   }));
 }
 
-const PRICE_HELP_TEXT = [
-  '🐟 วิธีบันทึกราคาปลา',
-  'พิมพ์ในกลุ่ม หรือแชทส่วนตัวกับน้องขุนศึก',
-  '',
-  '✍️ รูปแบบ',
-  'ราคา + ชนิดปลา + เขต แล้วตามด้วย ไซส์ ราคา',
-  '(บรรทัดละไซส์ หรือต่อกันในบรรทัดเดียวก็ได้)',
-  '',
-  '📝 ตัวอย่าง',
-  'ราคา ปลากะพงเป็น F5',
-  '400-500 100',
-  '500-600 105',
-  '1.1-2 120',
-  '2kg 135',
-  '',
-  'ราคา ปลากะพงตาย F5 400-500 85 500-600 90',
-  'ราคา ปลานิล F1 600-700 58 700-800 60',
-  'ราคา กบ F3 3ตัว 55 4ตัว 55',
-  'ราคา ปลาทับทิม F4 ทุกไซส์ 85',
-  '',
-  '🐟 ชนิดปลา',
-  PRICE_FISH.map(function (f) { return f.th; }).join(' · '),
-  '',
-  '📏 ไซส์',
-  '• ปลากะพงเป็น · ปลากะพงตาย: 400-500 … 900-1000, 1.1-2, 2kg … 6kg',
-  '  (ปลากะพงต้องบอก เป็น หรือ ตาย ทุกครั้ง)',
-  '• นิล · ทับทิม · นิลบ่อดิน · ช่อน: 400-500 … 900-1000, 1.1-2',
-  '• กดคัง: 900-1000, 1.1-2, 2kg … 6kg',
-  '• กบ · ดุก · สลิด: 2ตัว 3ตัว 4ตัว 5ตัว (ตัวต่อกก.)',
-  '',
-  '📍 เขต: F1 เหนือ · F2 อีสาน · F3 ตะวันออก · F4 กลาง · F5 ใต้ · ตะวันตก',
-  '📅 บันทึกเป็นสัปดาห์นี้ (สัปดาห์ 1–4 ของเดือน)',
-  '   ย้อนหลัง: ราคา ปลากะพงเป็น F5 สัปดาห์ 4 พ.ย. 400-500 100',
-  '✏️ พิมพ์ซ้ำ = แก้ราคาเดิม',
-  '',
-  '🔎 ดู: ราคาปลา · ราคาปลา F5 · ราคาปลานิล',
-].join('\n');
+/** "วิธีกรอกราคา" — การ์ด: บรรทัดสั้น ไม่ตกขอบ · ตัวเลขในการ์ดไม่กลายเป็นลิงก์เบอร์โทร */
+// ต่อคำด้วยตัวคั่น แต่ตัดขึ้นบรรทัดใหม่ก่อนยาวเกิน max ตัวอักษร (ไม่ตัดกลางคำ)
+function chunkJoin_(items, sep, max) {
+  const out = [];
+  items.forEach(function (it) {
+    const last = out.length ? out[out.length - 1] : null;
+    if (last !== null && (last + sep + it).length <= max) out[out.length - 1] = last + sep + it;
+    else out.push(it);
+  });
+  return out;
+}
+
+function priceHelpMessage_() {
+  const line = function (t, o) { return fxText_(t, Object.assign({ size: 'sm', color: FX.text, wrap: true, margin: 'xs' }, o || {})); };
+  const example = function (lines) {
+    return fxBox_('vertical', lines.map(function (l, i) {
+      return fxText_(l, { size: 'sm', color: i ? FX.text : FX.band, weight: i ? undefined : 'bold' });
+    }), { backgroundColor: '#F3F4F6', cornerRadius: 'md', paddingAll: 'md', margin: 'sm' });
+  };
+  const body = [
+    fxSection_('✍️ รูปแบบ'),
+    line('บรรทัดแรก: ราคา + ชนิดปลา + เขต'),
+    line('บรรทัดต่อไป: ไซส์:ราคา (บรรทัดละไซส์)'),
+    fxSection_('📝 ตัวอย่าง'),
+    example(['ราคา ปลากะพงเป็น F5', '400-500:100', '500-600:105', '1.1-2:120', '2kg:135']),
+    example(['ราคา ปลากะพงตาย F5', '400-500:85', '500-600:90']),
+    example(['ราคา กบ F3', '3ตัว:55', '4ตัว:55']),
+    line('ราคาเดียวทุกไซส์: ราคา ปลาทับทิม F4 ทุกไซส์:85', { color: FX.sub, margin: 'md' }),
+    fxSection_('🐟 ชนิดปลา'),
+  ].concat(chunkJoin_(PRICE_FISH.map(function (f) { return f.th; }), ' · ', 36).map(function (t) { return line(t); })).concat([
+    line('ปลากะพงต้องบอก เป็น หรือ ตาย ทุกครั้ง', { color: FX.amber, margin: 'sm' }),
+    fxSection_('📏 ไซส์'),
+    line('กะพงเป็น · กะพงตาย', { color: FX.sub }),
+    line('400-500 … 900-1000 · 1.1-2 · 2kg … 6kg', { margin: 'none' }),
+    line('นิล · ทับทิม · นิลบ่อดิน · ช่อน', { color: FX.sub }),
+    line('400-500 … 900-1000 · 1.1-2', { margin: 'none' }),
+    line('กดคัง', { color: FX.sub }),
+    line('900-1000 · 1.1-2 · 2kg … 6kg', { margin: 'none' }),
+    line('กบ · ดุก · สลิด (ตัวต่อกก.)', { color: FX.sub }),
+    line('2ตัว · 3ตัว · 4ตัว · 5ตัว', { margin: 'none' }),
+    fxSection_('📍 เขต'),
+    line('F1 เหนือ · F2 อีสาน · F3 ตะวันออก'),
+    line('F4 กลาง · F5 ใต้ · ตะวันตก'),
+    fxSection_('📅 สัปดาห์ (นับจากวันที่พิมพ์)'),
+    line('วันที่ 1–7 = สัปดาห์ 1 · 8–14 = สัปดาห์ 2'),
+    line('วันที่ 15–21 = สัปดาห์ 3 · 22 ขึ้นไป = สัปดาห์ 4'),
+    line('ย้อนหลัง: ใส่ สัปดาห์ 4 พ.ย. ต่อจากเขต', { color: FX.sub }),
+  ]);
+  return fxMessage_('🐟 วิธีบันทึกราคาปลา: ราคา + ชนิดปลา + เขต แล้วบรรทัดละ ไซส์:ราคา', fxBubble_({
+    title: '🐟 วิธีบันทึกราคาปลา',
+    lines: ['พิมพ์ในกลุ่ม หรือแชทส่วนตัวกับน้องขุนศึก'],
+    body: body,
+    footer: '1 ข้อความ = 1 ปลา 1 เขต · พิมพ์ซ้ำ = แก้ราคา\nดูราคา: ราคาปลา · ราคาปลา F5 · ราคาปลานิล',
+  }));
+}
