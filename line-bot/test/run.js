@@ -2829,56 +2829,76 @@ test('อ่านวัน/เวลาในแชท: พรุ่งนี�
   assert.deepStrictEqual(f('15/12 10:00 ประชุมทีม'), ['อ. 15 ธ.ค. 10:00 | ประชุมทีม']);
 });
 
-test('สมุดบันทึกทีม: จดทุกข้อความในกลุ่ม (รูป/ไฟล์/ตำแหน่ง) ไม่ต้องมีคำสั่ง · ไม่จดสติกเกอร์ · ดูวันนี้/เมื่อวาน/ค้นคำ · ห้องสั่งการเห็นทุกกลุ่ม', () => {
+test('สมุดบันทึกทีม: จดเฉพาะการเข้าพบ/นัดหมาย (แชททั่วไป รูป คำสั่ง ไม่จด) · เฉพาะกลุ่มที่ห้องสั่งการเปิดบันทึก · ดูวันนี้/เมื่อวาน/ค้นคำ', () => {
   const bot = createBot({ now: D(2026, 12, 3, 9, 15), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
-  const ev = (g, message, uid) => bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'group', groupId: g, userId: uid || 'U2' }, message });
-  assert.strictEqual(bot.say('สวัสดีค่ะ ทีม', { groupId: 'Cmain' }), null, 'แชทปกติ: จดเงียบ ๆ');
+  const ev = (g, message, uid) => bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'group', groupId: g, userId: uid || 'Uuser1' }, message });
+  const rows = () => (bot.sheets['บันทึกทีม'] ? bot.sheets['บันทึกทีม'].data.slice(1) : []).map((r) => [r[3], r[4], r[6]]);
+  // แชททั่วไป / รูป / สติกเกอร์ / ตำแหน่งที่ไม่ได้แนบการเข้าพบ / คำสั่ง / คำถาม = ไม่จด
+  assert.strictEqual(bot.say('สวัสดีค่ะ ทีม', { groupId: 'Cmain' }), null);
   ev('Cmain', { type: 'image', id: 'i1' });
   ev('Cmain', { type: 'sticker', id: 's1', packageId: '1', stickerId: '1' });
-  ev('Cmain', { type: 'location', id: 'l1', title: 'ฟาร์มสมมติ', address: 'ต.ทดลอง', latitude: 13.5, longitude: 100.25 });
-  bot.setNow(D(2026, 12, 3, 9, 20));
-  bot.say('=1+1 สูตรลับ', { groupId: 'Cmain' });
+  ev('Cmain', { type: 'location', id: 'l0', title: 'ร้านกาแฟ', address: 'ต.ทดลอง', latitude: 13.1, longitude: 100.1 });
   bot.say('ยอดขาย', { groupId: 'Cmain' });
-  bot.say('ลูกค้าสมมติฟาร์มสนใจสูตรใหม่', { groupId: 'Cteam2' });
+  bot.say('พรุ่งนี้ใครไปเข้าพบลูกค้าบ้างคะ', { groupId: 'Cmain' });
+  assert.deepStrictEqual(rows(), []);
+  // รายงานการเข้าพบ (พิมพ์อิสระ / บันทึกเข้าพบ + ตำแหน่ง) = จด
+  bot.say('วันนี้เข้าพบลูกค้าสมมติฟาร์ม ปลาโตดี สนใจสูตรใหม่', { groupId: 'Cmain' });
+  bot.setNow(D(2026, 12, 3, 9, 20));
+  bot.say('เข้าพบ F3 ร้านทดลอง คุยเรื่องราคา', { groupId: 'Cmain' });
+  ev('Cmain', { type: 'location', id: 'l1', title: 'ร้านทดลอง', address: 'ต.ทดลอง', latitude: 13.5, longitude: 100.25 });
+  bot.say('=รายงานเข้าพบ ฟาร์มทดลอง ปลาโตดีมาก', { groupId: 'Cmain' });
+  // กลุ่มที่ยังไม่เปิดบันทึก (ค่าเริ่มต้นจดเฉพาะกลุ่มหลัก) = ไม่จด
+  bot.say('วันนี้เข้าพบลูกค้าสมมติฟาร์ม 2 ราย', { groupId: 'Cteam2' });
   const log = bot.sheets['บันทึกทีม'].data;
   assert.deepStrictEqual(Array.from(log[0]), ['เวลา', 'กลุ่ม', 'ผู้ส่ง', 'ข้อความ', 'ประเภท', 'นัดหมาย', 'groupId', 'userId']);
-  assert.deepStrictEqual(log.slice(1).map((r) => [r[3], r[4], r[6]]), [
-    ['สวัสดีค่ะ ทีม', 'ข้อความ', 'Cmain'],
-    ['[รูปภาพ]', 'รูป', 'Cmain'],
-    ['[ตำแหน่ง] ฟาร์มสมมติ · ต.ทดลอง (13.5, 100.25)', 'ตำแหน่ง', 'Cmain'],
-    ["'=1+1 สูตรลับ", 'ข้อความ', 'Cmain'],
-    ['ยอดขาย', 'คำสั่ง', 'Cmain'],
-    ['ลูกค้าสมมติฟาร์มสนใจสูตรใหม่', 'ข้อความ', 'Cteam2'],
-  ], 'สติกเกอร์ไม่จด · ข้อความขึ้นต้น = ไม่กลายเป็นสูตร');
+  assert.deepStrictEqual(rows(), [
+    ['วันนี้เข้าพบลูกค้าสมมติฟาร์ม ปลาโตดี สนใจสูตรใหม่', 'เยี่ยม', 'Cmain'],
+    ['เข้าพบ F3 ร้านทดลอง คุยเรื่องราคา', 'เยี่ยม', 'Cmain'],
+    ['[ตำแหน่ง] ร้านทดลอง · ต.ทดลอง (13.5, 100.25)', 'เยี่ยม', 'Cmain'],
+    ["'=รายงานเข้าพบ ฟาร์มทดลอง ปลาโตดีมาก", 'เยี่ยม', 'Cmain'],
+  ], 'ข้อความขึ้นต้น = ไม่กลายเป็นสูตร');
   assert.deepStrictEqual([log[1][1], log[1][2], log[1][7]], ['กลุ่มไม่มีชื่อ', 'ผู้ทดสอบ', 'Uuser1']);
 
-  // ดูในกลุ่ม = เฉพาะกลุ่มนี้ ไม่รวมคำสั่ง
+  // ห้องสั่งการเลือกกลุ่ม: บันทึกกลุ่ม · เปิดบันทึก 2 · ปิดบันทึก 1
+  assert.match(bot.say('บันทึกกลุ่ม', { groupId: 'Cmine' }), /^📒 กลุ่มที่จดบันทึก\nจดเฉพาะการเข้าพบลูกค้า \+ นัดหมาย \(แชททั่วไปไม่จด\)\n\n# · กลุ่ม · บันทึก\n1 · กลุ่มไม่มีชื่อ ⭐ · ✅ จด\n2 · กลุ่มไม่มีชื่อ · — ไม่จด\n3 · กลุ่มไม่มีชื่อ · 🛠️ จดเสมอ/);
+  assert.match(bot.say('เปิดบันทึก 2', { groupId: 'Cmine' }), /^📒 กลุ่มที่จดบันทึก\n✅ "กลุ่มไม่มีชื่อ" จดการเข้าพบ\/นัดหมายแล้วค่ะ[\s\S]*2 · กลุ่มไม่มีชื่อ · ✅ จด/);
+  bot.say('วันนี้เข้าพบลูกค้าสมมติฟาร์ม 2 ราย', { groupId: 'Cteam2' });
+  assert.deepStrictEqual(rows().pop(), ['วันนี้เข้าพบลูกค้าสมมติฟาร์ม 2 ราย', 'เยี่ยม', 'Cteam2']);
+  assert.strictEqual(bot.say('ปิดบันทึก 3', { groupId: 'Cmine' }), 'ห้องสั่งการจดบันทึกเสมอค่ะ');
+  assert.strictEqual(bot.say('เปิดบันทึก', { groupId: 'Cmain' }), 'ห้องสั่งการเป็นผู้เลือกว่าน้องขุนศึกจดบันทึกกลุ่มไหนค่ะ', 'กลุ่มทั่วไปสั่งไม่ได้');
+  assert.strictEqual(bot.say('เปิดบันทึก ร้านทดลองด้วยนะ', { groupId: 'Cmain' }), null);
+  assert.deepStrictEqual(JSON.parse(bot.props.NOTE_GROUPS), ['Cmain', 'Cteam2']);
+
+  // ดูในกลุ่ม = เฉพาะกลุ่มนี้
   const mine = replyOf(bot, 'บันทึกทีม', 'Cmain');
   assert.strictEqual(mine.m.type, 'flex');
-  assert.match(mine.t, /^📒 บันทึกทีม · วันนี้\nกลุ่มนี้ · 4 ข้อความ\n\n09:15 · สวัสดีค่ะ ทีม\n👤 ผู้ทดสอบ\n09:15 · 🖼️ \[รูปภาพ\][\s\S]*09:20 · =1\+1 สูตรลับ/);
-  assert.doesNotMatch(mine.t, /ยอดขาย\n|สนใจสูตรใหม่/);
-  // ห้องสั่งการ = ทุกกลุ่ม + ชื่อกลุ่ม
-  const all = bot.say('บันทึกทีม', { groupId: 'Cmine' });
-  assert.match(all, /^📒 บันทึกทีม · วันนี้\nทุกกลุ่ม · 5 ข้อความ[\s\S]*ลูกค้าสมมติฟาร์มสนใจสูตรใหม่\n👤 ผู้ทดสอบ · 👥 กลุ่มไม่มีชื่อ/);
-  // ค้นคำ
-  assert.match(bot.say('ค้นแชท สมมติ', { groupId: 'Cmine' }), /^📒 บันทึกทีม · ค้น "สมมติ"\nทุกกลุ่ม · พบ 2 ข้อความ\n\n3\/12 · ลูกค้าสมมติฟาร์มสนใจสูตรใหม่\n09:20 · 👤 ผู้ทดสอบ · 👥 กลุ่มไม่มีชื่อ\n3\/12 · 📍 \[ตำแหน่ง\] ฟาร์มสมมติ/);
-  assert.match(bot.say('บันทึกทีม สมมติ', { groupId: 'Cmain' }), /พบ 1 ข้อความ[\s\S]*📍 \[ตำแหน่ง\] ฟาร์มสมมติ/);
+  assert.match(mine.t, /^📒 บันทึกทีม · วันนี้\nกลุ่มนี้ · 4 ข้อความ\n\n09:15 · 🤝 วันนี้เข้าพบลูกค้าสมมติฟาร์ม ปลาโตดี สนใจสูตรใหม่\n👤 ผู้ทดสอบ\n09:20 · 🤝 เข้าพบ F3 ร้านทดลอง/);
+  assert.match(mine.t, /จดเฉพาะการเข้าพบลูกค้า \+ นัดหมาย/);
+  assert.doesNotMatch(mine.t, /2 ราย/);
+  // ห้องสั่งการ = ทุกกลุ่ม + ชื่อกลุ่ม · ค้นคำ
+  assert.match(bot.say('บันทึกทีม', { groupId: 'Cmine' }), /^📒 บันทึกทีม · วันนี้\nทุกกลุ่ม · 5 ข้อความ[\s\S]*2 ราย\n👤 ผู้ทดสอบ · 👥 กลุ่มไม่มีชื่อ/);
+  assert.match(bot.say('ค้นแชท ร้านทดลอง', { groupId: 'Cmine' }), /^📒 บันทึกทีม · ค้น "ร้านทดลอง"\nทุกกลุ่ม · พบ 2 ข้อความ\n\n3\/12 · 🤝 \[ตำแหน่ง\] ร้านทดลอง/);
   assert.match(bot.say('บันทึกทีม ไม่มีคำนี้', { groupId: 'Cmain' }), /^📒 ไม่พบข้อความที่มี "ไม่มีคำนี้" ในกลุ่มนี้ค่ะ/);
   // วันอื่น
   bot.setNow(D(2026, 12, 4, 8));
   assert.match(bot.say('บันทึกทีม', { groupId: 'Cmain' }), /^📒 ไม่มีข้อความวันนี้ในกลุ่มนี้ค่ะ/);
   assert.match(bot.say('บันทึกทีม เมื่อวาน', { groupId: 'Cmain' }), /^📒 บันทึกทีม · พฤหัสบดี 3 ธ\.ค\. 2569\nกลุ่มนี้ · 4 ข้อความ/);
-  assert.match(bot.say('บันทึกทีม 3/12', { groupId: 'Cmain' }), /^📒 บันทึกทีม · พฤหัสบดี 3 ธ\.ค\. 2569/);
-  // แชทส่วนตัวไม่จด · ปิดได้
+  // ปิดกลุ่ม → ไม่จด · ดูบันทึกในกลุ่มนั้นบอกว่ายังไม่เปิด
+  assert.match(bot.say('ปิดบันทึก 1', { groupId: 'Cmine' }), /🔕 "กลุ่มไม่มีชื่อ" ไม่จดแล้วค่ะ \(ของที่จดไว้ก่อนยังอยู่\)[\s\S]*1 · กลุ่มไม่มีชื่อ ⭐ · — ไม่จด/);
   const n = bot.sheets['บันทึกทีม'].data.length;
-  bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'user', userId: 'Ux' }, message: { type: 'text', id: 'd1', text: 'ขอยอดหน่อย' } });
+  bot.say('วันนี้เข้าพบร้านทดลองอีกรอบ ตกลงสั่งของ', { groupId: 'Cmain' });
+  assert.strictEqual(bot.sheets['บันทึกทีม'].data.length, n);
+  assert.match(bot.say('บันทึกทีม', { groupId: 'Cmain' }), /^📒 กลุ่มนี้ยังไม่ได้เปิดให้น้องขุนศึกจดนัด\/การเข้าพบค่ะ\nห้องสั่งการเปิดได้: เปิดบันทึก <ชื่อกลุ่ม>/);
+  assert.match(bot.say('เปิดบันทึก ทุกกลุ่ม', { groupId: 'Cmine' }), /✅ "กลุ่มไม่มีชื่อ" "กลุ่มไม่มีชื่อ" จดการเข้าพบ/);
+  // แชทส่วนตัวไม่จด · ปิดทั้งหมดได้
+  bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'user', userId: 'Ux' }, message: { type: 'text', id: 'd1', text: 'วันนี้เข้าพบลูกค้าสมมติฟาร์มแล้ว' } });
   bot.props.NOTE_LOG = 'off';
-  bot.say('ไม่ต้องจด', { groupId: 'Cmain' });
+  bot.say('วันนี้เข้าพบลูกค้าสมมติฟาร์มแล้วค่ะ', { groupId: 'Cmain' });
   assert.strictEqual(bot.sheets['บันทึกทีม'].data.length, n);
 });
 
-test('นัดหมายจากแชท: จด + ตอบรับ (กลุ่มละครั้ง/2 นาที) · ดู/ยกเลิก/เลื่อน · กลุ่มอื่นไม่เห็น · ห้องสั่งการ/บันทึกเข้าพบ/ประกาศ · ไม่จดคำถาม', () => {
-  const bot = createBot({ now: D(2026, 12, 3, 9, 15), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
+test('นัดหมายจากแชท: จด + ตอบรับ (กลุ่มละครั้ง/2 นาที) · ดู/ยกเลิก/เลื่อน · กลุ่มอื่นไม่เห็น · ห้องสั่งการ/บันทึกเข้าพบ/ประกาศ · ไม่จดคำถาม · กลุ่มที่ไม่เปิดบันทึกไม่จด', () => {
+  const bot = createBot({ now: D(2026, 12, 3, 9, 15), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', NOTE_GROUPS: JSON.stringify(['Cmain', 'Cteam2']), ALLOWED_GROUPS: JSON.stringify(['Cteam2', 'Cteam9']) } });
   const say = (t, g) => bot.say(t, { groupId: g || 'Cmain' });
   const ack = replyOf(bot, 'พรุ่งนี้ 10 โมง เข้าพบฟาร์มสมมติ');
   assert.strictEqual(ack.t, '📌 จดนัดไว้แล้วค่ะ · เตือนเช้าวันนัดในกลุ่มนี้\n#1 พรุ่งนี้ ศ. 4 ธ.ค. 10:00 น. · เข้าพบฟาร์มสมมติ\nไม่ใช่นัด พิมพ์: ยกเลิกนัด 1');
@@ -2944,14 +2964,22 @@ test('นัดหมายจากแชท: จด + ตอบรับ (ก�
   assert.strictEqual(say('พรุ่งนี้ 8 โมง ประชุม'), null);
   assert.strictEqual(sh.length, 9);
 
-  // ย้อนหลัง
+  // กลุ่มที่ไม่เปิดบันทึก: แชทนัดไม่จด · แท็กบอทขอให้จด → บอกว่ายังไม่เปิด
   delete bot.props.NOTE_APPT;
+  assert.strictEqual(say('พรุ่งนี้ 10 โมง เข้าพบฟาร์มทดลอง', 'Cteam9'), null);
+  assert.strictEqual(bot.say('@น้องขุนศึก จดนัด 10/12 9 โมง อบรม', { groupId: 'Cteam9', mention }),
+    'กลุ่มนี้ยังไม่ได้เปิดให้น้องขุนศึกจดนัด/การเข้าพบค่ะ\nห้องสั่งการเปิดได้: เปิดบันทึก <ชื่อกลุ่ม>');
+  assert.match(say('เข้าพบ F3 ฟาร์มทดลอง นัดส่งตัวอย่าง 10/12', 'Cteam9'), /^✅ บันทึกการเข้าพบลูกค้าแล้วค่ะ/, 'บันทึกเข้าพบยังใช้ได้');
+  assert.doesNotMatch(say('เข้าพบ F3 ฟาร์มทดลอง นัดส่งตัวอย่าง 11/12', 'Cteam9'), /📌/);
+  assert.strictEqual(sh.length, 9);
+
+  // ย้อนหลัง
   bot.setNow(D(2026, 12, 5, 12));
   assert.match(say('นัดหมาย ย้อนหลัง'), /^📅 นัดหมาย · 30 วันที่ผ่านมา\nกลุ่มนี้ · 1 นัด[\s\S]*พฤ\. 3 ธ\.ค\.[\s\S]*โทรหาลูกค้า/);
 });
 
 test('เตือนนัดตอนเช้า: การ์ดนัดรวมในข้อความเช้า (ส่งครั้งเดียว) · กลุ่มไม่มีนัดไม่ได้ · ห้องสั่งการ/กลุ่มปิดข้อความเช้า/วันอาทิตย์เตือนแยกวันละครั้ง · ยกเลิกแล้วไม่เตือน · ประกาศ = ทุกกลุ่ม', () => {
-  const bot = createBot({ now: D(2026, 12, 3, 9, 15), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
+  const bot = createBot({ now: D(2026, 12, 3, 9, 15), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', NOTE_GROUPS: JSON.stringify(['Cmain', 'Cteam2', 'Cf3']) } });
   const say = (t, g) => { const r = bot.say(t, { groupId: g || 'Cmain' }); bot.ctx.CacheService.getScriptCache().remove('apptack_' + (g || 'Cmain')); return r; };
   say('สวัสดี', 'Cteam2'); say('สวัสดี', 'Cf3'); say('สวัสดี', 'Cother');
   say('ไม่รับข้อความเช้า', 'Cf3');

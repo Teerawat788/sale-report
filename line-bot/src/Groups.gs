@@ -413,7 +413,7 @@ function groupsCard_(now) {
     lines: [all ? 'ข้อความเช้า ' + morningWhenText_() + ' · ส่งยอด · ประกาศ · แจ้งเตือน → ทุกกลุ่มที่ ✅'
       : 'ข้อความที่น้องขุนศึกส่งเอง ส่งเฉพาะกลุ่มหลัก (ALL_GROUPS / LOCK_GROUPS)'],
     body: body,
-    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใช้ชื่อกลุ่มแทนเลขได้)\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\n🔒 อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข> (กลุ่มอื่นบอทออกเอง)',
+    footer: 'ปิด/เปิด: ปิดข้อความเช้า 2 · เปิดข้อความเช้า 2 (ใช้ชื่อกลุ่มแทนเลขได้)\nเปลี่ยนกลุ่มหลัก: ตั้งกลุ่มหลัก 2\n🔒 อนุญาตกลุ่ม <ชื่อ> · ยกเลิกกลุ่ม <ชื่อ/เลข> (กลุ่มอื่นบอทออกเอง)\n📒 กลุ่มที่จดเข้าพบ/นัด: บันทึกกลุ่ม',
   }));
 }
 
@@ -523,7 +523,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)

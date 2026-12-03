@@ -1,9 +1,10 @@
 /**
  * สมุดบันทึกทีมปลา + นัดหมาย — จดเองจากแชท ไม่ต้องพิมพ์คำสั่ง
  *
- *  - ทุกข้อความในกลุ่มที่อนุญาต (รวมห้องสั่งการ) → แท็บ "บันทึกทีม"
+ *  - จดเฉพาะกลุ่มที่ห้องสั่งการเลือก (เปิดบันทึก / ปิดบันทึก · ยังไม่ตั้ง = กลุ่มหลัก · ห้องสั่งการจดเสมอ)
+ *  - จดเฉพาะการเข้าพบลูกค้า (บันทึกเข้าพบ / ข้อความรายงานการเข้าพบ / ตำแหน่งที่แนบ) และนัดหมาย → แท็บ "บันทึกทีม"
  *      เวลา | กลุ่ม | ผู้ส่ง | ข้อความ | ประเภท | นัดหมาย | groupId | userId
- *    รูป/วิดีโอ/เสียง/ไฟล์/ตำแหน่ง จดเป็น [รูปภาพ] ฯลฯ · สติกเกอร์ไม่จด
+ *    แชททั่วไป คำสั่ง รูป สติกเกอร์ ไม่จด
  *  - ข้อความที่มีวัน/เวลาข้างหน้า (พรุ่งนี้ · ศุกร์นี้ · 5/12 · 5 ธ.ค. · 10 โมง · บ่าย 2 …) → แท็บ "นัดหมาย"
  *    แล้วเตือนเช้าวันนั้นในกลุ่มที่พิมพ์ (รวมไปกับข้อความเช้า ไม่เสียโควตาเพิ่ม)
  *    ประกาศจากห้องสั่งการที่มีวันนัด = เตือนทุกกลุ่ม · คำถาม (…ไหม / กี่โมง / ?) และเรื่องที่ผ่านมาแล้วไม่นับ
@@ -12,6 +13,7 @@
  *    ในกลุ่ม = เฉพาะของกลุ่มนั้น · ห้องสั่งการ = ทุกกลุ่ม
  *
  * Script Properties (ไม่บังคับ):
+ *  NOTE_GROUPS      (บอทจัดการเอง) กลุ่มที่จดบันทึก — สั่งด้วย เปิดบันทึก / ปิดบันทึก ในห้องสั่งการ
  *  NOTE_LOG = off   ไม่จดข้อความลงบันทึกทีม
  *  NOTE_APPT = off  ไม่จับนัดจากแชท (และไม่เตือน)
  *  NOTE_ACK = off   จดนัดเงียบ ๆ ไม่ตอบในกลุ่ม
@@ -60,7 +62,96 @@ function sheetTextBack_(v) {
   return typeof v === 'string' ? v.replace(/^'(?=[=+\-@'\d\s.,:\/])/, '') : v === null || v === undefined ? '' : String(v);
 }
 
-// ---------------------------------------------------------------- จดทุกข้อความ
+// ---------------------------------------------------------------- กลุ่มที่จดบันทึก
+
+/** กลุ่มที่ห้องสั่งการเลือกให้จด · ยังไม่เคยตั้ง = กลุ่มหลัก */
+function noteGroups_() {
+  if (prop_('NOTE_GROUPS', '')) return jsonListProp_('NOTE_GROUPS');
+  const main = prop_('GROUP_ID', '');
+  return main ? [main] : [];
+}
+
+/** กลุ่มนี้จดบันทึก/นัดไหม (ห้องสั่งการจดเสมอ) */
+function noteGroupOn_(id) {
+  if (!id) return false;
+  if (id === prop_('UPLOAD_GROUP_ID', '')) return true;
+  return noteGroups_().indexOf(id) >= 0;
+}
+
+const NOTE_OFF_TEXT = 'กลุ่มนี้ยังไม่ได้เปิดให้น้องขุนศึกจดนัด/การเข้าพบค่ะ\nห้องสั่งการเปิดได้: เปิดบันทึก <ชื่อกลุ่ม>';
+
+/** ห้องสั่งการ: "บันทึกกลุ่ม" — กลุ่มไหนจด/ไม่จด */
+function noteGroupsCard_(headline) {
+  const list = groupList_();
+  const on = noteGroups_();
+  const rows = list.map(function (g, i) {
+    const denied = !g.main && !g.control && !isAllowedChat_(g.id);
+    const yes = g.control || on.indexOf(g.id) >= 0;
+    const status = g.control ? '🛠️ จดเสมอ' : denied ? '⛔ ไม่อนุญาต' : yes ? '✅ จด' : '— ไม่จด';
+    return [String(i + 1), { t: groupLabel_(g.id) + (g.main ? ' ⭐' : '') }, { t: status, color: yes ? FX.green : FX.sub }];
+  });
+  const count = list.filter(function (g) { return !g.control && on.indexOf(g.id) >= 0; }).length;
+  return fxMessage_('📒 กลุ่มที่จดบันทึก ' + count + ' กลุ่ม', fxBubble_({
+    title: '📒 กลุ่มที่จดบันทึก',
+    lines: (headline ? [headline] : []).concat(['จดเฉพาะการเข้าพบลูกค้า + นัดหมาย (แชททั่วไปไม่จด)']),
+    body: list.length ? [fxTable_([{ label: '#', flex: 1 }, { label: 'กลุ่ม', flex: 8, wrap: true }, { label: 'บันทึก', flex: 4, align: 'end' }], rows, { margin: 'none' })]
+      : [fxNote_('ยังไม่รู้จักกลุ่มไหน — พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนค่ะ')],
+    footer: 'เปิด/ปิด: เปิดบันทึก 2 · ปิดบันทึก 2 (ใส่หลายเลข หรือชื่อกลุ่มได้)\nเปิดบันทึก ทุกกลุ่ม · ปิดบันทึก ทุกกลุ่ม',
+  }));
+}
+
+/** ห้องสั่งการ: "เปิดบันทึก 2 3" / "ปิดบันทึก <ชื่อกลุ่ม>" / "… ทุกกลุ่ม" */
+function setNoteGroups_(ctx, argText, on) {
+  const q = String(argText || '').trim();
+  if (!adminAllowed_(ctx)) {
+    const inGroup = ctx.source.type === 'group' || ctx.source.type === 'room';
+    return !q && inGroup ? 'ห้องสั่งการเป็นผู้เลือกว่าน้องขุนศึกจดบันทึกกลุ่มไหนค่ะ' : null;
+  }
+  const verb = on ? 'เปิดบันทึก' : 'ปิดบันทึก';
+  if (!q) return noteGroupsCard_('พิมพ์ ' + verb + ' <เลข หรือชื่อกลุ่ม> ค่ะ');
+  const list = groupList_();
+  let targets = [];
+  if (/^(?:ทุกกลุ่ม|ทั้งหมด|all)$/i.test(q)) {
+    targets = list.filter(function (g) { return !g.control && (!on || g.main || isAllowedChat_(g.id)); });
+  } else if (/^\d{1,2}(?:[\s,]+\d{1,2})*$/.test(q)) {
+    const nums = q.split(/[\s,]+/);
+    for (let i = 0; i < nums.length; i++) {
+      const f = findGroupArg_(nums[i]);
+      if (f.error !== undefined) return f.error || null;
+      targets.push(f.g);
+    }
+  } else {
+    const f = findGroupArg_(q);
+    if (f.error !== undefined) return f.error || null;
+    targets = [f.g];
+  }
+  if (targets.length && targets.every(function (g) { return g.control; })) return 'ห้องสั่งการจดบันทึกเสมอค่ะ';
+  targets = targets.filter(function (g) { return !g.control; });
+  if (on) {
+    const denied = targets.filter(function (g) { return !g.main && !isAllowedChat_(g.id); });
+    if (denied.length) return '⛔ "' + groupLabel_(denied[0].id) + '" ยังไม่ได้รับอนุญาตค่ะ — อนุญาตก่อน: อนุญาตกลุ่ม ' + groupLabel_(denied[0].id);
+  }
+  const ids = targets.map(function (g) { return g.id; });
+  let cur = noteGroups_();
+  cur = on ? cur.concat(ids.filter(function (id) { return cur.indexOf(id) < 0; })) : cur.filter(function (id) { return ids.indexOf(id) < 0; });
+  setProp_('NOTE_GROUPS', JSON.stringify(cur));
+  const names = targets.map(function (g) { return '"' + groupLabel_(g.id) + '"'; });
+  const who = names.length > 3 ? names.length + ' กลุ่ม' : names.join(' ');
+  return noteGroupsCard_(on ? '✅ ' + who + ' จดการเข้าพบ/นัดหมายแล้วค่ะ' : '🔕 ' + who + ' ไม่จดแล้วค่ะ (ของที่จดไว้ก่อนยังอยู่)');
+}
+
+// ---------------------------------------------------------------- จดเฉพาะการเข้าพบ + นัดหมาย
+
+/** ข้อความรายงานการเข้าพบที่ไม่ได้พิมพ์ตามรูปแบบบันทึกเข้าพบ เช่น "วันนี้เข้าพบสมมติฟาร์ม ปลาโตดี" */
+const VISIT_REPORT_RE = /เข้าพบ|เยี่ยม(?:ลูกค้า|ฟาร์ม|บ่อ|ร้าน)|(?:เข้า|ลง|ไป)(?:ฟาร์ม|บ่อ|พื้นที่)|พบลูกค้า|ติดตาม(?:ลูกค้า|ผล|การเลี้ยง)|รายงาน(?:การ)?(?:เข้าพบ|เยี่ยม)/;
+
+function isVisitReport_(text) {
+  const t = String(text || '').trim();
+  return Array.from(t).length >= 12 && VISIT_REPORT_RE.test(t) && !WHEN_QUESTION.test(t);
+}
+
+/** ประเภทที่จดลงบันทึกทีม */
+const NOTE_KEEP = ['เยี่ยม', 'นัดหมาย', 'บันทึก'];
 
 const NOTE_KIND_OF = { image: 'รูป', video: 'วิดีโอ', audio: 'เสียง', file: 'ไฟล์', location: 'ตำแหน่ง', text: 'ข้อความ' };
 
@@ -79,17 +170,26 @@ function noteTextOf_(m) {
   }
 }
 
-/** จดข้อความลงบันทึกทีม — เรียกหลังตอบเสร็จ (note = { kind, appts } จากตอนจัดการข้อความ) */
+/**
+ * จดลงบันทึกทีม — เรียกหลังตอบเสร็จ (note = { kind, appts } จากตอนจัดการข้อความ)
+ * จดเฉพาะกลุ่มที่เปิดบันทึก และเฉพาะการเข้าพบ / นัดหมาย / ขอให้จด (แชททั่วไป คำสั่ง รูป ไม่จด)
+ */
 function saveTeamNote_(ev, note) {
   if (!noteOn_('NOTE_LOG')) return false;
   const source = ev.source || {};
   if (source.type !== 'group' && source.type !== 'room') return false;
+  const id = chatId_(source);
+  if (!noteGroupOn_(id)) return false;
   const text = noteTextOf_(ev.message);
   if (text === null) return false;
-  const id = chatId_(source);
+  let kind = (note && note.kind) || '';
+  const appts = (note && note.appts) || [];
+  if (appts.length && NOTE_KEEP.indexOf(kind) < 0) kind = 'นัดหมาย';
+  if (!kind && ev.message.type === 'text' && isVisitReport_(text)) kind = 'เยี่ยม';
+  if (NOTE_KEEP.indexOf(kind) < 0) return false;
   noteSheet_(NOTE_SHEET, NOTE_HEADERS).appendRow([
     now_(), groupLabel_(id), lineDisplayName_(source), sheetText_(truncate_(text, 5000)),
-    (note && note.kind) || NOTE_KIND_OF[ev.message.type] || ev.message.type,
+    kind,
     (note && note.appts || []).map(function (n) { return '#' + n; }).join(' '), id, source.userId || '',
   ]);
   return true;
@@ -511,6 +611,12 @@ function apptAckLines_(saved, now, o) {
 function noteChat_(text, o) {
   if (o.toBot && !NOTE_ASK_RE.test(text) && BOT_REQUEST_RE.test(text)) return false;
   const id = chatId_(o.source);
+  if (!noteGroupOn_(id)) {
+    // กลุ่มที่ไม่ได้เปิดบันทึก: ไม่จด · แท็กบอทขอให้จดนัด → บอกว่ายังไม่เปิด
+    if (!o.toBot || !noteOn_('NOTE_APPT') || !(NOTE_ASK_RE.test(text) && findAppointments_(text, o.now).length)) return false;
+    lineReply_(o.replyToken, NOTE_OFF_TEXT);
+    return true;
+  }
   const saved = noteAppointments_(text, { chatId: id, source: o.source, now: o.now });
   if (!saved.length) {
     // ขอให้จดแต่ไม่มีวัน/เวลา → ข้อความอยู่ในบันทึกทีมแล้ว บอกวิธีให้เตือน
@@ -754,6 +860,7 @@ function notesCommand_(argText, ctx) {
   const day = !q ? startOfDay_(now) : parsePastDate_(q, now);
   // "บันทึกทีม พรุ่งนี้ประชุม 9 โมง" = จดนัด ไม่ใช่ค้น (คืน null → Main จดเป็นนัด)
   if (q && !day && findAppointments_(q, now).length) return null;
+  if (!all && !noteGroupOn_(chat)) return withQuickReply_('📒 ' + NOTE_OFF_TEXT, ['นัดหมาย', 'ดูการเข้าพบ']);
   const mine = function (r) { return (all || r.groupId === chat) && r.kind !== 'คำสั่ง'; };
   const rows = [];
   let total = 0;
@@ -796,7 +903,7 @@ function notesCommand_(argText, ctx) {
     title: '📒 บันทึกทีม · ' + what,
     lines: [where + ' · ' + (day ? total + ' ข้อความ' + (total > rows.length ? ' (แสดง ' + rows.length + ' ล่าสุด)' : '') : 'พบ ' + total + (total >= 20 ? '+ (ล่าสุด 20)' : '') + ' ข้อความ')],
     body: body,
-    footer: 'จดทุกข้อความไว้ที่ชีท "บันทึกทีม" (ไม่รวมคำสั่ง)\nวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12 · ค้น: บันทึกทีม <คำ>',
+    footer: 'จดเฉพาะการเข้าพบลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"\nวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12 · ค้น: บันทึกทีม <คำ>',
   }));
 }
 
