@@ -833,7 +833,7 @@ test('ห้องสั่งการ: ประกาศ / ส่งยอด
   assert.strictEqual(bot.pushes().length, 0, 'ส่งไฟล์ในห้องสั่งการ ไม่ส่งไปกลุ่มหลักเอง');
 
   const r1 = bot.say('ประกาศ @All พรุ่งนี้ประชุม 9 โมงนะคะ\nห้องประชุมใหญ่', { groupId: 'Cmine' });
-  assert.strictEqual(r1, '✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ กลุ่มไม่มีชื่อ\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่\nส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>' +
+  assert.strictEqual(r1, '✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ กลุ่มไม่มีชื่อ\n\nกลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่\nส่งเฉพาะกลุ่ม: ถึง 2 3 ข้อความ · ตั้งกลุ่มประจำ: กลุ่มประกาศ' +
     '\n\n📌 จดนัดไว้แล้วค่ะ · เตือนเช้าวันนัดทุกกลุ่ม\n#1 พรุ่งนี้ อ. 24 พ.ย. 09:00 น. · ประชุม · ห้องประชุมใหญ่\nไม่ใช่นัด พิมพ์: ยกเลิกนัด 1', 'ประกาศที่มีวันนัด = จดนัดทุกกลุ่ม');
   let p = bot.pushes()[0].body;
   assert.strictEqual(p.to, 'Cmain');
@@ -1130,6 +1130,39 @@ test('ห้องสั่งการพิมพ์ข้อความท�
   assert.strictEqual(bot.say('ประกาศอัตโนมัติ ปิด', { groupId: 'Cmain' }), null, 'กลุ่มอื่นสั่งไม่ได้');
   bot.say('พรุ่งนี้หยุดงาน', { groupId: 'Cmine' });
   assert.strictEqual(bot.pushes().length, n + 2);
+});
+
+test('ประกาศเฉพาะกลุ่ม: "ถึง 2 3 ข้อความ" ครั้งเดียว · "กลุ่มประกาศ 2 3" เลือกกลุ่มประจำ · ทุกกลุ่ม = กลับค่าเดิม', () => {
+  const bot = createBot({ now: D(2026, 12, 3, 9, 15), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', ALLOWED_GROUPS: JSON.stringify(['Cf3', 'Cf5']) } });
+  bot.say('สวัสดี', { groupId: 'Cf3' });
+  bot.say('สวัสดี', { groupId: 'Cf5' });
+  const to = () => bot.pushes().map((p) => p.body.to);
+  const texts = () => bot.pushes().map((p) => p.body.messages[0].text);
+  // ครั้งเดียว: เลขกลุ่ม (1 = กลุ่มหลัก, 2 = Cf3, 3 = Cf5)
+  assert.match(bot.say('ถึง 3 พรุ่งนี้ส่งของเขตใต้', { groupId: 'Cmine' }), /^✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n• /);
+  assert.deepStrictEqual(to(), ['Cf5']);
+  assert.deepStrictEqual(texts(), ['{everyone} พรุ่งนี้ส่งของเขตใต้']);
+  bot.say('ส่งแจ้งเตือน ถึง 1,2: ประชุมผู้จัดการเขต', { groupId: 'Cmine' });
+  assert.deepStrictEqual(to().slice(1), ['Cmain', 'Cf3']);
+  assert.strictEqual(texts()[2], '{everyone} ประชุมผู้จัดการเขต');
+  // กลุ่มผิด → ไม่ส่ง
+  assert.match(bot.say('ถึง 9 ทดสอบระบบส่ง', { groupId: 'Cmine' }), /^ไม่มีกลุ่มเลข 9 ค่ะ[\s\S]*ยังไม่ได้ส่งค่ะ/);
+  assert.match(bot.say('ถึง 4 ทดสอบระบบส่ง', { groupId: 'Cmine' }), /^ส่งเข้าห้องสั่งการไม่ได้ค่ะ/);
+  assert.strictEqual(bot.pushes().length, 3);
+  // กลุ่มประจำ
+  assert.match(bot.say('กลุ่มประกาศ', { groupId: 'Cmine' }), /^📣 กลุ่มที่รับประกาศ \(ทุกกลุ่มที่เปิดรับ\)\n1\. ✅ [\s\S]*3\. ✅ /);
+  assert.match(bot.say('กลุ่มประกาศ 1 3', { groupId: 'Cmine' }), /^✅ เลือกกลุ่มที่รับประกาศแล้วค่ะ\n\n📣 กลุ่มที่รับประกาศ \(เลือกไว้ 2 กลุ่ม\)\n1\. ✅ [^\n]*\n2\. — [^\n]*\n3\. ✅ /);
+  bot.say('วันนี้หยุดส่งของช่วงบ่าย', { groupId: 'Cmine' });
+  assert.deepStrictEqual(to().slice(3), ['Cmain', 'Cf5']);
+  bot.say('ถึง 2 แจ้งเฉพาะเขต F3 นะคะ', { groupId: 'Cmine' });
+  assert.deepStrictEqual(to().slice(5), ['Cf3'], 'ถึง… ชนะกลุ่มประจำ');
+  assert.strictEqual(bot.say('กลุ่มประกาศ 2', { groupId: 'Cmain' }), null, 'กลุ่มอื่นตั้งไม่ได้');
+  assert.match(bot.say('กลุ่มประกาศ ทุกกลุ่ม', { groupId: 'Cmine' }), /^✅ ประกาศส่งทุกกลุ่มแล้วค่ะ/);
+  bot.say('ประกาศ พรุ่งนี้หยุดงาน', { groupId: 'Cmine' });
+  assert.deepStrictEqual(to().slice(6), ['Cmain', 'Cf3', 'Cf5']);
+  // "ถึงเวลา…" (ไม่มีเว้นวรรค) = ข้อความธรรมดา ส่งทุกกลุ่ม
+  bot.say('ถึงเวลาส่งรายงานแล้วนะคะ', { groupId: 'Cmine' });
+  assert.deepStrictEqual(to().slice(9), ['Cmain', 'Cf3', 'Cf5']);
 });
 
 test('ห้องสั่งการถาม AI ได้โดยไม่ต้องพิมพ์ "ถาม" (กลุ่มใหญ่ต้องแท็ก)', () => {

@@ -36,6 +36,7 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม', 'ไฟล์เข้าพบ', 'บันทึกการเข้าพบ', 'ลิงก์เข้าพบ', 'ลิงค์เข้าพบ'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   schedulelink: ['ไฟล์กำหนดการ', 'กำหนดการ', 'ลิงก์กำหนดการ', 'ลิงค์กำหนดการ', 'ไฟล์นัด', 'ไฟล์นัดหมาย', 'ตารางกำหนดการ'],
+  announcegroups: ['กลุ่มประกาศ', 'กลุ่มแจ้งเตือน', 'กลุ่มรับประกาศ'],
   autoannounce: ['ประกาศอัตโนมัติ', 'แจ้งอัตโนมัติ'],
   setlink: ['ตั้งลิงก์', 'ตั้งลิงค์', 'ใส่ลิงก์', 'ใส่ลิงค์'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
@@ -142,6 +143,7 @@ function parseCommand_(text) {
   if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
   if (cmd === 'notelink' && args.length > 1) return null;
   if (cmd === 'autoannounce' && args.length > 1) return null;
+  if (cmd === 'announcegroups' && args.length > 8) return null;
   // หลายไฟล์ในข้อความเดียว: "ตั้งลิงก์ เข้าพบ <ลิงก์>\nตั้งลิงก์ กำหนดการ <ลิงก์>"
   if (cmd === 'setlink' && args.length > 3 &&
       !(args.length <= 16 && args.some(function (a) { return /^https:\/\//i.test(a); }))) return null;

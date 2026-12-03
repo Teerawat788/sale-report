@@ -39,6 +39,7 @@
  *  NOTE_ACK                   (ไม่บังคับ) off = จดเงียบ ๆ ไม่ตอบ "📌 จดนัดไว้แล้วค่ะ" / "📒 บันทึก…แล้วค่ะ" ในกลุ่ม (แท็กบอท/ห้องสั่งการยังตอบ)
  *  AUTO_ANNOUNCE              (ไม่บังคับ) false = ข้อความทั่วไปในห้องสั่งการไม่ส่งทุกกลุ่ม (กลับไปเป็นถามบอท) · สั่งในแชท: ประกาศอัตโนมัติ ปิด/เปิด
  *  ANNOUNCE_TAG_ALL           (ไม่บังคับ) false = ประกาศไม่ใส่ @All ให้เอง
+ *  ANNOUNCE_GROUPS            (ไม่บังคับ) กลุ่มที่รับประกาศประจำ — ตั้งจากแชท: กลุ่มประกาศ 2 3 · กลุ่มประกาศ ทุกกลุ่ม
  *  NOTE_SHEET_ID              (ไม่บังคับ) Google Sheet แยกสำหรับบันทึกทีม/นัดหมาย (ว่าง = สเปรดชีตเดียวกับยอดขาย)
  *  LAST_APPT_REMIND           (บอทจัดการเอง) วันที่เตือนนัดตอนเช้าล่าสุด
  *  ALLOWED_GROUPS             (บอทจัดการเอง) กลุ่มที่ห้องสั่งการอนุญาต นอกจากกลุ่มหลัก + ห้องสั่งการ — สั่งด้วย อนุญาตกลุ่ม / ยกเลิกกลุ่ม
@@ -207,6 +208,7 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม', 'ไฟล์เข้าพบ', 'บันทึกการเข้าพบ', 'ลิงก์เข้าพบ', 'ลิงค์เข้าพบ'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   schedulelink: ['ไฟล์กำหนดการ', 'กำหนดการ', 'ลิงก์กำหนดการ', 'ลิงค์กำหนดการ', 'ไฟล์นัด', 'ไฟล์นัดหมาย', 'ตารางกำหนดการ'],
+  announcegroups: ['กลุ่มประกาศ', 'กลุ่มแจ้งเตือน', 'กลุ่มรับประกาศ'],
   autoannounce: ['ประกาศอัตโนมัติ', 'แจ้งอัตโนมัติ'],
   setlink: ['ตั้งลิงก์', 'ตั้งลิงค์', 'ใส่ลิงก์', 'ใส่ลิงค์'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
@@ -313,6 +315,7 @@ function parseCommand_(text) {
   if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
   if (cmd === 'notelink' && args.length > 1) return null;
   if (cmd === 'autoannounce' && args.length > 1) return null;
+  if (cmd === 'announcegroups' && args.length > 8) return null;
   // หลายไฟล์ในข้อความเดียว: "ตั้งลิงก์ เข้าพบ <ลิงก์>\nตั้งลิงก์ กำหนดการ <ลิงก์>"
   if (cmd === 'setlink' && args.length > 3 &&
       !(args.length <= 16 && args.some(function (a) { return /^https:\/\//i.test(a); }))) return null;
@@ -8227,7 +8230,7 @@ function pushToGroups_(messages, now, record, opt) {
     report.why[id] = why;
     report.quota = true;
   };
-  const targets = morningTargets_();
+  const targets = o.only ? onlyTargets_(o.only) : morningTargets_();
   if (main && targets[0] === main) {
     const first = listFor(main);
     if (first.length) push(main, first);
@@ -8339,14 +8342,16 @@ function sendOrBroadcast_(sp, messages, what) {
  * → ส่งทุกกลุ่มที่ได้ข้อความเช้า (กลุ่มหลักก่อน ยกเว้นห้องสั่งการและกลุ่มที่ปิดไว้)
  * แล้วตอบว่าส่งเข้ากลุ่มไหนบ้าง และกลุ่มไหนไม่ได้ เพราะอะไร
  */
-function broadcast_(messages, what) {
-  if (!morningTargets_().length) return 'ยังไม่มีกลุ่มให้ส่งค่ะ (พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่ก่อนนะคะ)';
-  const r = pushToGroups_(messages, now_(), false, { noReserve: true });
+function broadcast_(messages, what, opt) {
+  const o = opt || {};
+  const targets = o.only ? onlyTargets_(o.only) : morningTargets_();
+  if (!targets.length) return o.only ? 'ไม่มีกลุ่มที่เลือกให้ส่งค่ะ (กลุ่มที่เลือกอาจยังไม่ได้รับอนุญาต)' : 'ยังไม่มีกลุ่มให้ส่งค่ะ (พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่ก่อนนะคะ)';
+  const r = pushToGroups_(messages, now_(), false, { noReserve: true, only: o.only });
   const label = /[A-Za-z0-9]$/.test(what) ? what + ' ' : what;
   const main = prop_('GROUP_ID', '');
-  const all = morningToAllGroups_();
+  const all = o.only ? true : morningToAllGroups_();
   const list = groupList_();
-  const off = all ? list.filter(function (g) { return g.off && !g.main && !g.control; }) : [];
+  const off = all && !o.only ? list.filter(function (g) { return g.off && !g.main && !g.control; }) : [];
   const total = r.sent.length + r.skipped.length + r.failed.length + off.length;
   const lines = [r.sent.length
     ? '✅ ส่ง' + label + 'เข้า ' + r.sent.length + (total > r.sent.length ? ' จาก ' + total : '') + ' กลุ่มแล้วค่ะ'
@@ -8354,7 +8359,7 @@ function broadcast_(messages, what) {
   r.sent.forEach(function (id) { lines.push((id === main ? '⭐ ' : '• ') + groupLabel_(id)); });
   const notSent = [];
   // เรียงตามลำดับการส่ง (กลุ่มหลักก่อน)
-  morningTargets_().filter(function (id) { return r.skipped.indexOf(id) >= 0 || r.failed.indexOf(id) >= 0; }).forEach(function (id) {
+  targets.filter(function (id) { return r.skipped.indexOf(id) >= 0 || r.failed.indexOf(id) >= 0; }).forEach(function (id) {
     const w = r.why[id] || {};
     if (w.quota || w.code === 429) {
       notSent.push('⏸️ ' + groupLabel_(id) + ' — โควตาข้อความ LINE ' + (w.cost ? 'ไม่พอ (เหลือ ' + w.left + ' · กลุ่มนี้ ' + w.cost + ' คน)' : 'หมด'));
@@ -8370,8 +8375,62 @@ function broadcast_(messages, what) {
   if (!all) { lines.push(''); lines.push('ℹ️ ตอนนี้ตั้งให้ส่งเฉพาะกลุ่มหลัก (LOCK_GROUPS / ALL_GROUPS)'); }
   lines.push('');
   lines.push('กลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
-  lines.push('ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
+  lines.push(o.hint || 'ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
   return lines.join('\n');
+}
+
+/** กลุ่มที่เลือกเอง (เรียงตามรายการ กลุ่มหลักก่อน) — ไม่รวมห้องสั่งการ/กลุ่มที่ไม่อนุญาต · ส่งได้แม้ปิดข้อความเช้าไว้ */
+function onlyTargets_(ids) {
+  return groupList_().filter(function (g) {
+    return ids.indexOf(g.id) >= 0 && !g.control && (g.main || isAllowedChat_(g.id));
+  }).map(function (g) { return g.id; });
+}
+
+/**
+ * "2 3" / "2,3" / "ทีม F3" / "ทีม F3, ทีมใต้" → { ids } · "ทุกกลุ่ม" → { all: true } · ไม่พบ → { error }
+ */
+function resolveGroupList_(q) {
+  const t = String(q || '').trim();
+  if (/^(?:ทุกกลุ่ม|ทั้งหมด|ทุกคน|all)$/i.test(t)) return { all: true };
+  const parts = /^\d{1,2}(?:[\s,]+\d{1,2})*$/.test(t) ? t.split(/[\s,]+/) : t.split(/\s*,\s*/);
+  const ids = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    const f = findGroupArg_(parts[i].replace(/^กลุ่ม\s*(?=\d)/, ''));
+    if (f.error !== undefined) return { error: f.error || 'ไม่พบกลุ่ม "' + parts[i] + '" ค่ะ' };
+    if (f.g.control) return { error: 'ส่งเข้าห้องสั่งการไม่ได้ค่ะ' };
+    if (!f.g.main && !isAllowedChat_(f.g.id)) return { error: '⛔ "' + groupLabel_(f.g.id) + '" ยังไม่ได้รับอนุญาตค่ะ — อนุญาตก่อน: อนุญาตกลุ่ม ' + groupLabel_(f.g.id) };
+    if (ids.indexOf(f.g.id) < 0) ids.push(f.g.id);
+  }
+  return ids.length ? { ids: ids } : { error: 'บอกกลุ่มด้วยค่ะ เช่น ถึง 2 3 ข้อความ (พิมพ์ "กลุ่ม" ดูเลข)' };
+}
+
+/** กลุ่มที่ประกาศ/ข้อความจากห้องสั่งการส่งไป (ไม่ตั้ง = ทุกกลุ่มที่เปิดรับ) */
+function announceGroups_() {
+  const known = groupList_().map(function (g) { return g.id; });
+  return jsonListProp_('ANNOUNCE_GROUPS').filter(function (id) { return known.indexOf(id) >= 0; });
+}
+
+/** ห้องสั่งการ: "กลุ่มประกาศ" ดู · "กลุ่มประกาศ 2 3" เลือก · "กลุ่มประกาศ ทุกกลุ่ม" กลับเป็นทุกกลุ่ม */
+function announceGroupsCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const q = String(argText || '').trim();
+  let head = '';
+  if (q) {
+    const r = resolveGroupList_(q);
+    if (r.error) return r.error;
+    setProp_('ANNOUNCE_GROUPS', r.all ? '' : JSON.stringify(r.ids));
+    head = r.all ? '✅ ประกาศส่งทุกกลุ่มแล้วค่ะ\n\n' : '✅ เลือกกลุ่มที่รับประกาศแล้วค่ะ\n\n';
+  }
+  const on = announceGroups_();
+  const list = groupList_().filter(function (g) { return !g.control; });
+  const rows = list.map(function (g, i) {
+    const yes = on.length ? on.indexOf(g.id) >= 0 : !g.off && (g.main || isAllowedChat_(g.id));
+    return (i + 1) + '. ' + (yes ? '✅ ' : '— ') + groupLabel_(g.id) + (g.main ? ' ⭐' : '');
+  });
+  return head + '📣 กลุ่มที่รับประกาศ' + (on.length ? ' (เลือกไว้ ' + on.length + ' กลุ่ม)' : ' (ทุกกลุ่มที่เปิดรับ)') + '\n' +
+    (rows.length ? rows.join('\n') : 'ยังไม่รู้จักกลุ่มไหน — พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนค่ะ') +
+    '\n\nเลือก: กลุ่มประกาศ 2 3 · ทุกกลุ่ม: กลุ่มประกาศ ทุกกลุ่ม\nครั้งเดียว: ถึง 2 3 ข้อความ · ถึง <ชื่อกลุ่ม>: ข้อความ';
 }
 
 /** ห้องสั่งการ: "ตั้งกลุ่มหลัก 2" / "ตั้งกลุ่มหลัก ทีมขาย" — กลุ่มหลักได้ข้อความก่อนเสมอ (ปิดไม่ได้) */
@@ -8572,7 +8631,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['announcegroups', 'autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
@@ -9331,10 +9390,21 @@ function handleMessage_(ev, source, registered, note) {
  * ข้อความมีวัน/เวลา (พรุ่งนี้ประชุม 9 โมง) → จดเป็นนัดของทุกกลุ่ม เตือนเช้าวันนั้น
  */
 function announceAll_(text, source, replyToken, note, auto) {
-  const body = String(text || '').trim();
+  let body = String(text || '').trim();
+  // "ถึง 2 3 ข้อความ" / "ถึง ทีม F3: ข้อความ" = ส่งเฉพาะกลุ่มนี้ครั้งเดียว · ไม่ระบุ = กลุ่มประกาศที่เลือกไว้ (หรือทุกกลุ่ม)
+  let only = null;
+  const to = body.match(/^ถึง\s+(\d{1,2}(?:[\s,]+\d{1,2})*)(?:\s*:\s*|\s+)([\s\S]+)$/) || body.match(/^ถึง\s+([^:\n]+?)\s*[:\n]\s*([\s\S]+)$/);
+  if (to) {
+    const r = resolveGroupList_(to[1]);
+    if (r.error) { lineReply_(replyToken, r.error + '\n\nยังไม่ได้ส่งค่ะ · รูปแบบ: ถึง 2 3 ข้อความ · ถึง <ชื่อกลุ่ม>: ข้อความ'); return; }
+    only = r.all ? null : r.ids;
+    body = to[2].trim();
+  } else if (announceGroups_().length) {
+    only = announceGroups_();
+  }
   const withAll = /@all\b/i.test(body) || !flag_('ANNOUNCE_TAG_ALL') ? body : '@All ' + body;
   note.kind = 'ประกาศ';
-  const sent = broadcast_([reminderMessage_(withAll)], 'ข้อความ');
+  const sent = broadcast_([reminderMessage_(withAll)], 'ข้อความ', { only: only, hint: 'ส่งเฉพาะกลุ่ม: ถึง 2 3 ข้อความ · ตั้งกลุ่มประจำ: กลุ่มประกาศ' });
   const saved = noteAppointments_(body.replace(/@\S+/g, ' '), { chatId: APPT_ALL, source: source, now: now_(), full: body });
   note.appts = apptIds_(saved);
   const ack = apptAckLines_(saved, now_(), { all: true, today: true });
@@ -9528,6 +9598,9 @@ function runCommand_(p, ctx) {
 
     case 'schedulelink':
       return teamLinksMessage_(['schedule']);
+
+    case 'announcegroups':
+      return announceGroupsCommand_(ctx, p.argText);
 
     case 'autoannounce':
       return autoAnnounceCommand_(ctx, p.argText);
@@ -9914,6 +9987,8 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• พิมพ์ข้อความในห้องนี้ได้เลย เช่น วันนี้มีประชุม 13:00 → ส่งทุกกลุ่ม + @All ให้เอง',
   '  (ถามบอท: ถาม … · ปิด/เปิด: ประกาศอัตโนมัติ ปิด / เปิด)',
   '• ประกาศ / ส่งแจ้งเตือน <ข้อความ> — ส่งทุกกลุ่ม + @All',
+  '• เฉพาะกลุ่ม: ถึง 2 3 ข้อความ · ถึง <ชื่อกลุ่ม>: ข้อความ',
+  '• กลุ่มประกาศ — เลือกกลุ่มที่รับประกาศประจำ (กลุ่มประกาศ 2 3 · กลุ่มประกาศ ทุกกลุ่ม)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
   '• ส่งราคาปลา — การ์ดราคา + เขตที่ยังไม่กรอก',
   '• เตือนราคาปลา — ข้อความสั้น: เขตไหนยังไม่กรอก ขาดปลาตัวไหน',

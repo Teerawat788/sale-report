@@ -268,10 +268,21 @@ function handleMessage_(ev, source, registered, note) {
  * ข้อความมีวัน/เวลา (พรุ่งนี้ประชุม 9 โมง) → จดเป็นนัดของทุกกลุ่ม เตือนเช้าวันนั้น
  */
 function announceAll_(text, source, replyToken, note, auto) {
-  const body = String(text || '').trim();
+  let body = String(text || '').trim();
+  // "ถึง 2 3 ข้อความ" / "ถึง ทีม F3: ข้อความ" = ส่งเฉพาะกลุ่มนี้ครั้งเดียว · ไม่ระบุ = กลุ่มประกาศที่เลือกไว้ (หรือทุกกลุ่ม)
+  let only = null;
+  const to = body.match(/^ถึง\s+(\d{1,2}(?:[\s,]+\d{1,2})*)(?:\s*:\s*|\s+)([\s\S]+)$/) || body.match(/^ถึง\s+([^:\n]+?)\s*[:\n]\s*([\s\S]+)$/);
+  if (to) {
+    const r = resolveGroupList_(to[1]);
+    if (r.error) { lineReply_(replyToken, r.error + '\n\nยังไม่ได้ส่งค่ะ · รูปแบบ: ถึง 2 3 ข้อความ · ถึง <ชื่อกลุ่ม>: ข้อความ'); return; }
+    only = r.all ? null : r.ids;
+    body = to[2].trim();
+  } else if (announceGroups_().length) {
+    only = announceGroups_();
+  }
   const withAll = /@all\b/i.test(body) || !flag_('ANNOUNCE_TAG_ALL') ? body : '@All ' + body;
   note.kind = 'ประกาศ';
-  const sent = broadcast_([reminderMessage_(withAll)], 'ข้อความ');
+  const sent = broadcast_([reminderMessage_(withAll)], 'ข้อความ', { only: only, hint: 'ส่งเฉพาะกลุ่ม: ถึง 2 3 ข้อความ · ตั้งกลุ่มประจำ: กลุ่มประกาศ' });
   const saved = noteAppointments_(body.replace(/@\S+/g, ' '), { chatId: APPT_ALL, source: source, now: now_(), full: body });
   note.appts = apptIds_(saved);
   const ack = apptAckLines_(saved, now_(), { all: true, today: true });
@@ -465,6 +476,9 @@ function runCommand_(p, ctx) {
 
     case 'schedulelink':
       return teamLinksMessage_(['schedule']);
+
+    case 'announcegroups':
+      return announceGroupsCommand_(ctx, p.argText);
 
     case 'autoannounce':
       return autoAnnounceCommand_(ctx, p.argText);
@@ -851,6 +865,8 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• พิมพ์ข้อความในห้องนี้ได้เลย เช่น วันนี้มีประชุม 13:00 → ส่งทุกกลุ่ม + @All ให้เอง',
   '  (ถามบอท: ถาม … · ปิด/เปิด: ประกาศอัตโนมัติ ปิด / เปิด)',
   '• ประกาศ / ส่งแจ้งเตือน <ข้อความ> — ส่งทุกกลุ่ม + @All',
+  '• เฉพาะกลุ่ม: ถึง 2 3 ข้อความ · ถึง <ชื่อกลุ่ม>: ข้อความ',
+  '• กลุ่มประกาศ — เลือกกลุ่มที่รับประกาศประจำ (กลุ่มประกาศ 2 3 · กลุ่มประกาศ ทุกกลุ่ม)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
   '• ส่งราคาปลา — การ์ดราคา + เขตที่ยังไม่กรอก',
   '• เตือนราคาปลา — ข้อความสั้น: เขตไหนยังไม่กรอก ขาดปลาตัวไหน',
