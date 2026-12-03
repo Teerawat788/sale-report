@@ -380,14 +380,15 @@ const AI_QA_SYSTEM_PROMPT = [
   'คุณคือ "น้องขุนศึก" ผู้ช่วยทีมขายอาหารปลา TFM (เขต F1–F5) ตอบในกลุ่ม LINE ของทีม',
   'พูดสุภาพแบบผู้หญิง ใช้ค่ะ/คะ ให้ถูกต้อง (ค่ะ = บอกเล่า, คะ = คำถาม)',
   'ตอบจากข้อมูล JSON ที่ให้เท่านั้น ถ้าข้อมูลไม่พอให้บอกตรง ๆ ว่าไม่มีข้อมูลนั้น ห้ามเดาตัวเลข คำนวณให้ถูก',
-  'หน่วย: ตัน และมูลค่าเป็นล้านบาท (ฟิลด์ *MB) — วันทำงานนับ จ.–ส.',
+  'หน่วย: ตัน และมูลค่าเป็นล้านบาท (ฟิลด์ *MB) — วันทำงานนับ จ.–ส. · ราคาปลา (fishPricesLast3Months) เป็นบาท/กก. ราคาสุดท้ายของเดือน',
+  'นัดหมาย (appointmentsNext14Days) และแชทของทีม (teamChatLast3Days) จดอัตโนมัติจากข้อความในกลุ่ม — อ้างวันที่/ชื่อคนตามข้อมูล',
   AI_FORMAT_RULES,
   'บรรทัดแรก = คำตอบตรง ๆ 1 บรรทัด (เช่น "F5 น่าจะปิดได้ตามเป้าค่ะ ✅") แล้วเว้นบรรทัด ตามด้วยหัวข้อรายละเอียด',
   'ทั้งหมดไม่เกิน 12 บรรทัด',
 ].join('\n');
 
 /** ข้อมูลที่ส่งให้ AI ตอบคำถาม: เขต, เซลส์, ลูกค้า (ยอดเดือนนี้), วันเกิด 30 วัน, เยี่ยมล่าสุด */
-function aiQaPayload_(snap, now) {
+function aiQaPayload_(snap, now, source) {
   const r = function (n) { return n === null || n === undefined || isNaN(n) ? null : Math.round(n * 100) / 100; };
   const out = { today: fmtDateLong_(now) };
   if (snap && snap.source === 'sheet') {
@@ -415,22 +416,32 @@ function aiQaPayload_(snap, now) {
     });
   } catch (e) { /* ignore */ }
   try {
+    const fp = aiPricePayload_();
+    if (fp) out.fishPricesLast3Months = fp;
+  } catch (e) { /* ignore */ }
+  try {
     const since = addDays_(startOfDay_(now), -30);
     out.visitsLast30Days = readVisits_().filter(function (v) { return v.at >= since; }).slice(-150).map(function (v) {
       return { date: fmtDate_(v.at), sales: v.sales, customer: v.customer, zone: v.zone, note: truncate_(v.note, 100) };
     });
   } catch (e) { /* ignore */ }
+  try {
+    const appts = aiApptPayload_(now, source);
+    if (appts.length) out.appointmentsNext14Days = appts;
+    const chat = aiNotesPayload_(now, source);
+    if (chat.length) out.teamChatLast3Days = chat;
+  } catch (e) { /* ignore */ }
   return out;
 }
 
 /** ตอบคำถามภาษาธรรมดา (ต้องมี GEMINI_API_KEY หรือ ANTHROPIC_API_KEY) */
-function askBot_(question, now) {
+function askBot_(question, now, source) {
   if (!aiEnabled_()) {
     return 'น้องขุนศึกยังตอบคำถามแบบนี้ไม่ได้ค่ะ\nพิมพ์ "เมนู" เพื่อดูคำสั่งที่ใช้ได้นะคะ';
   }
   let snap = null;
   try { snap = getSalesSnapshot_(); } catch (e) { /* ignore */ }
-  const payload = JSON.stringify(aiQaPayload_(snap, now));
+  const payload = JSON.stringify(aiQaPayload_(snap, now, source));
   let text = null;
   AI_LAST_ERROR = '';
   try {

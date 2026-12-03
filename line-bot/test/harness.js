@@ -8,7 +8,7 @@ const { checkFlexMessage } = require('./flexcheck');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDER = ['Config', 'Util', 'Parser', 'Line', 'Flex', 'Store', 'Tasks', 'Weekly',
-  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Groups', 'Schedule', 'Main'];
+  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Notes', 'Groups', 'Schedule', 'Main'];
 
 function makeSheet(name) {
   const data = [];
@@ -18,8 +18,19 @@ function makeSheet(name) {
     appendRow(row) { data.push(row.slice()); },
     setFrozenRows() {},
     getDataRange() { return { getValues: () => data.map((r) => r.slice()) }; },
+    getLastRow() { return data.length; },
     getRange(r, c, nr, nc) {
       return {
+        getValues() {
+          const out = [];
+          for (let i = 0; i < (nr || 1); i++) {
+            const row = data[r - 1 + i] || [];
+            const vals = [];
+            for (let j = 0; j < (nc || 1); j++) vals.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]);
+            out.push(vals);
+          }
+          return out;
+        },
         setValue(v) { while (data[r - 1].length < c) data[r - 1].push(''); data[r - 1][c - 1] = v; },
         setValues(vals) {
           vals.forEach((row, i) => { data[r - 1 + i] = data[r - 1 + i] || []; row.forEach((v, j) => { data[r - 1 + i][c - 1 + j] = v; }); });

@@ -670,21 +670,30 @@ function zoneInfoOf_(rows) {
 
 /** until = ตัดข้อมูลถึงวันนั้น (ไม่ใส่ = ถึงวันนี้) */
 function readSalesRows_(until) {
+  const snaps = readMtdSnaps_();
+  if (snaps.length) return mtdToDailyRows_(snaps, until || now_());
+  return readDailySalesRows_();
+}
+
+/** ยอดสะสมทุกไฟล์ที่นำเข้า (แท็บ SalesMTD — เก็บทุกวันทุกเดือน ใช้ดูย้อนหลัง) เฉพาะเขตปลา */
+function readMtdSnaps_() {
   const mtd = spreadsheet_().getSheetByName(MTD_SHEET);
-  if (mtd) {
-    const snaps = [];
-    mtd.getDataRange().getValues().slice(1).forEach(function (v) {
-      const date = parseSheetDate_(v[0], 'DMY');
-      const ton = parseNumber_(v[5]);
-      if (!date || isNaN(ton)) return;
-      const row = { date: date, team: normZone_(v[1]), sales: cleanText_(v[2]), custId: cleanText_(v[3]),
-        customer: cleanText_(v[4]), ton: ton, amount: parseNumber_(v[6]) };
-      EXTRA_FIELDS.forEach(function (f, i) { row[f] = parseNumber_(v[7 + i]); });
-      snaps.push(row);
-    });
-    const fishOnly = snaps.filter(function (r) { return r.team !== OTHER_ZONE; });
-    if (fishOnly.length) return mtdToDailyRows_(fishOnly, until || now_());
-  }
+  if (!mtd) return [];
+  const snaps = [];
+  mtd.getDataRange().getValues().slice(1).forEach(function (v) {
+    const date = parseSheetDate_(v[0], 'DMY');
+    const ton = parseNumber_(v[5]);
+    if (!date || isNaN(ton)) return;
+    const row = { date: date, team: normZone_(v[1]), sales: cleanText_(v[2]), custId: cleanText_(v[3]),
+      customer: cleanText_(v[4]), ton: ton, amount: parseNumber_(v[6]) };
+    EXTRA_FIELDS.forEach(function (f, i) { row[f] = parseNumber_(v[7 + i]); });
+    if (row.team !== OTHER_ZONE) snaps.push(row);
+  });
+  return snaps;
+}
+
+/** แท็บ SalesData แบบเดิม (ยอดรายวัน วางเอง/ไฟล์รายวัน) */
+function readDailySalesRows_() {
   const ss = spreadsheet_();
   const sh = ss.getSheetByName(SALES_SHEET);
   if (!sh) return [];
@@ -719,12 +728,19 @@ function normMonthKey_(v) {
   return s;
 }
 
-/** { team: {ทีม: {ton, amt}}, sales: {เซลส์: {ton, amt}}, salesTeam: {เซลส์: ทีม} } ของเดือนนั้น */
-function readTargets_(mKey) {
+/**
+ * { team: {ทีม: {ton, amt}}, sales: {เซลส์: {ton, amt}}, salesTeam: {เซลส์: ทีม} } ของเดือนนั้น
+ * values = ค่าทั้งแท็บ Targets ที่อ่านไว้แล้ว (ดูหลายเดือนไม่ต้องอ่านชีทซ้ำ)
+ */
+function readTargets_(mKey, values) {
   const out = { team: {}, sales: {}, salesTeam: {} };
-  const sh = spreadsheet_().getSheetByName(TARGET_SHEET);
-  if (!sh) return out;
-  sh.getDataRange().getValues().slice(1).forEach(function (v) {
+  let all = values;
+  if (!all) {
+    const sh = spreadsheet_().getSheetByName(TARGET_SHEET);
+    if (!sh) return out;
+    all = sh.getDataRange().getValues();
+  }
+  all.slice(1).forEach(function (v) {
     if (normMonthKey_(v[0]) !== mKey) return;
     const ton = parseNumber_(v[3]);
     let amt = parseNumber_(v[4]);

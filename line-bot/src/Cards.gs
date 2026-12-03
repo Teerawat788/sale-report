@@ -42,6 +42,7 @@ function cardDateLines_(snap, detail) {
 
 /** ⚠️ ไฟล์ยอดเก่าเกิน 2 วัน (ลืมส่งไฟล์) */
 function staleNote_(snap) {
+  if (snap.past || snap.forceClosed) return null; // ดูย้อนหลัง — ไม่ใช่ยอดค้าง
   const age = Math.round((startOfDay_(now_()) - startOfDay_(snap.asOf)) / 86400000);
   return age > 2 ? fxText_('⚠️ ยอดยังไม่อัปเดต — ข้อมูลล่าสุด ' + age + ' วันก่อน', { size: 'sm', weight: 'bold', color: FX.red, wrap: true }) : null;
 }
@@ -144,7 +145,8 @@ function lastDayInfo_(snap, teamName) {
     ton = e ? e.ton : 0;
     amt = e ? e.amt : 0;
   }
-  return { label: lastDayLabel_(ld) === 'วันล่าสุด' ? 'วันล่าสุด ' + fmtDate_(ld.date).replace(/^\S+ /, '') : lastDayLabel_(ld),
+  const day = fmtDate_(ld.date).replace(/^\S+ /, '');
+  return { label: lastDayLabel_(ld) === 'วันล่าสุด' ? (snap.past ? 'ยอดวันที่ ' : 'วันล่าสุด ') + day : lastDayLabel_(ld),
     ton: ton, amt: snap.hasAmount && !ld.amtUnknown ? amt : null };
 }
 
@@ -158,11 +160,14 @@ function overviewCard_(snap, opt) {
   if (snap.lastDay.unavailable) body.push(fxNote_('ยอดรายวันจะเริ่มคิดเมื่อมีไฟล์ของวันถัดไป'));
   const lines = cardDateLines_(snap);
   const month = monthLabel_(snap.asOf);
-  const title = o.greeting ? '☀️ สวัสดีตอนเช้าค่ะ' : closed ? '🏁 ปิดเดือน ' + month + ' · ทุกเขต' : '📊 ยอดขายสะสม · ทุกเขต';
+  const title = o.greeting ? '☀️ สวัสดีตอนเช้าค่ะ' : closed ? '🏁 ปิดเดือน ' + month + ' · ทุกเขต'
+    : snap.past ? '🕘 ยอดขายย้อนหลัง · ทุกเขต' : '📊 ยอดขายสะสม · ทุกเขต';
   if (o.greeting) lines.unshift(fmtDateLong_(o.greeting) + (closed ? ' · สรุปปิดเดือน ' + month : ' · ยอดขายสะสมทุกเขต'));
-  const footer = snap.forceClosed ? 'ยอดเดือนนี้: พิมพ์ ยอดขาย · ปิดเดือน F3 ดูรายเขต'
-    : 'พิมพ์ F1–F5 ดูรายเขต · ชื่อเซลส์ / ชื่อลูกค้า ดูรายคน' +
-      (!closed && snap.asOf.getDate() <= 7 ? '\nสรุปยอดเดือนก่อน: พิมพ์ ปิดเดือน' : '');
+  const footer = snap.forceClosed ? 'ยอดเดือนนี้: พิมพ์ ยอดขาย · ปิดเดือน F3 ดูรายเขต\nทุกเดือน: ยอดขาย ย้อนหลัง'
+    : snap.past ? 'ยอดล่าสุด: พิมพ์ ยอดขาย · รายเดือน: ยอดขาย ย้อนหลัง'
+      : 'พิมพ์ F1–F5 ดูรายเขต · ชื่อเซลส์ / ชื่อลูกค้า ดูรายคน' +
+      (!closed && snap.asOf.getDate() <= 7 ? '\nสรุปยอดเดือนก่อน: พิมพ์ ปิดเดือน' : '') +
+      (o.greeting ? '' : '\nดูย้อนหลัง: ยอดขาย ย้อนหลัง · ยอดขาย ต.ค. · ยอดขาย 15/11');
   const alt = closed
     ? '🏁 ปิดเดือน ' + month + ': ' + fmtTon_(t.actualTon) + ' ตัน' + (t.budgetTon ? ' (' + fmtPct_(t.achievement, 1) + ' ของเป้า)' : '')
     : '📊 ยอดขายสะสม ถึง ' + fmtDate_(snap.asOf) + ': ' + fmtTon_(t.actualTon) + ' ตัน' +
@@ -254,7 +259,8 @@ function zonesCard_(snap) {
     }).join(' · ');
   const footer = closed
     ? 'ปิดเดือน = ยอดสะสมทั้งเดือน' + (hasB ? '\n' + PCT_LEGEND : '') + '\n' + (snap.forceClosed ? 'ยอดเดือนนี้: พิมพ์ ยอดขาย' : 'พิมพ์ F1–F5 ดูละเอียดรายเขต')
-    : 'คาดปิด = ยอดที่จะได้ ณ สิ้นเดือน ถ้าขายได้เท่าสปีดปัจจุบัน' + (hasB ? '\n' + PCT_LEGEND : '') + '\nพิมพ์ F1–F5 ดูละเอียดรายเขต';
+    : 'คาดปิด = ยอดที่จะได้ ณ สิ้นเดือน ถ้าขายได้เท่าสปีดปัจจุบัน' + (hasB ? '\n' + PCT_LEGEND : '') +
+      (snap.past ? '\nยอดล่าสุด: พิมพ์ ยอดขาย' : '\nพิมพ์ F1–F5 ดูละเอียดรายเขต');
   return fxMessage_(alt, fxBubble_({ title: closed ? '🏁 ปิดเดือน ' + month + ' · รายเขต' : '📍 รายเขต F1–F5',
     lines: cardDateLines_(snap), body: body, footer: footer }));
 }
@@ -288,8 +294,9 @@ function zoneDetailCard_(snap, team) {
   }
   return fxMessage_('📊 ' + team.name + ' ถึง ' + fmtDate_(snap.asOf) + ': ' + fmtTon_(team.actualTon) + ' ตัน' +
     (team.forecastPct !== null && team.forecastPct !== undefined ? ' คาดปิด ' + fmtPct_(team.forecastPct, 1) : ''),
-  fxBubble_({ title: '📊 ' + team.name + ' · ยอดสะสม', lines: cardDateLines_(snap), body: body,
-    footer: 'พิมพ์ชื่อเซลส์ ดูลูกค้ารายคน · ลูกค้า ' + team.name + ' ดูลูกค้าทั้งเขต' }));
+  fxBubble_({ title: '📊 ' + team.name + (snap.past ? ' · ยอดย้อนหลัง' : ' · ยอดสะสม'), lines: cardDateLines_(snap), body: body,
+    footer: snap.past ? 'ยอดล่าสุด: พิมพ์ ' + team.name + ' · รายเดือน: ยอดขาย ย้อนหลัง ' + team.name
+      : 'พิมพ์ชื่อเซลส์ ดูลูกค้ารายคน · ลูกค้า ' + team.name + ' ดูลูกค้าทั้งเขต' }));
 }
 
 // ---------------------------------------------------------------- รายคน / ลูกค้า
@@ -571,7 +578,7 @@ function lastDayCard_(snap) {
 
 /**
  * "ปิดเดือน" — สรุปยอดปิดเดือนล่าสุดที่ครบเดือน (ตัน + ล้านบาท เทียบเป้า/ปีก่อน)
- * "ปิดเดือน ต.ค." / "ปิดเดือน เดือนก่อน" / "ปิดเดือน F3" / "ปิดเดือน ต.ค. F3"
+ * "ปิดเดือน ต.ค." / "ปิดเดือน ต.ค. 68" / "ปิดเดือน เดือนก่อน" / "ปิดเดือน F3" / "ปิดเดือน ต.ค. F3" / "ปิดเดือน ย้อนหลัง"
  * คืน null เมื่อพิมพ์ต่อท้ายด้วยคำที่ไม่ใช่เดือน/เขต (แชทปกติ)
  */
 function monthCloseCommand_(argText, now) {
@@ -582,37 +589,30 @@ function monthCloseCommand_(argText, now) {
     else monthWords.push(t);
   });
   const monthQ = monthWords.join(' ');
-  let month = null;
+  if (/^(?:ย้อนหลัง|ทุกเดือน|รายเดือน|ทั้งหมด)$/.test(monthQ)) return salesHistoryMessages_(now, zoneQ);
+  let h = null;
   if (monthQ) {
-    month = /^(เดือน)?(ก่อน|ที่แล้ว|แล้ว)$/.test(monthQ) ? -1 : parseMonthArg_(monthQ, now);
-    if (!month) return null;
+    h = parseMonthYear_(monthQ, now) ||
+      (/^\d{1,2}$/.test(monthQ) && Number(monthQ) >= 1 && Number(monthQ) <= 12 ? { month: Number(monthQ), year: null } : null);
+    if (!h) return null;
   }
   const latest = getSalesSnapshot_();
   if (!latest || latest.source !== 'sheet') return NO_SHEET_SALES_TEXT;
-  let snap;
-  if (month === null && latest.closed) {
-    snap = latest;
-  } else {
-    let end;
-    if (month === null || month === -1) {
-      end = new Date(latest.asOf.getFullYear(), latest.asOf.getMonth(), 0);
-    } else {
-      // เดือนที่ระบุ: ครั้งล่าสุดที่ไม่เกินเดือนของข้อมูลล่าสุด
-      const y = month - 1 > latest.asOf.getMonth() ? latest.asOf.getFullYear() - 1 : latest.asOf.getFullYear();
-      end = new Date(y, month, 0);
+  let snap = latest;
+  if (h || !latest.closed) {
+    const end = salesMonthEnd_(h || { prev: true }, latest);
+    if (monthKey_(end) === latest.monthKey && !latest.closed) {
+      return '📊 เดือน ' + monthLabel_(end) + ' ยังไม่ปิดค่ะ (ข้อมูลถึง ' + fmtDate_(latest.asOf) + ' · วันทำงาน ' +
+        latest.workingDaysPassed + '/' + latest.workingDaysTotal + ')\nดูยอดคาดปิดได้ที่: ยอดขาย';
     }
-    if (monthKey_(end) === latest.monthKey) {
-      if (!latest.closed) {
-        return '📊 เดือน ' + monthLabel_(end) + ' ยังไม่ปิดค่ะ (ข้อมูลถึง ' + fmtDate_(latest.asOf) + ' · วันทำงาน ' +
-          latest.workingDaysPassed + '/' + latest.workingDaysTotal + ')\nดูยอดคาดปิดได้ที่: ยอดขาย';
-      }
-      snap = latest;
-    } else {
-      snap = salesSnapshotAt_(end);
-      if (!snap || snap.monthKey !== monthKey_(end)) return 'ยังไม่มีข้อมูลยอดของเดือน ' + monthLabel_(end) + ' ค่ะ';
-      snap.forceClosed = true;
-    }
+    snap = monthSnapshot_(end, latest);
+    if (typeof snap === 'string') return snap;
   }
+  return monthCloseCards_(snap, zoneQ);
+}
+
+/** การ์ดปิดเดือนของ snap (ทุกเขต หรือ เขตเดียว) + เตือนถ้าไฟล์สุดท้ายของเดือนยังไม่ครบวันทำงาน */
+function monthCloseCards_(snap, zoneQ) {
   const out = [];
   if (snap.workingDaysPassed < snap.workingDaysTotal) {
     const last = new Date(snap.asOf.getFullYear(), snap.asOf.getMonth() + 1, 0);
@@ -629,4 +629,80 @@ function monthCloseCommand_(argText, now) {
     out.push(zonesCard_(snap));
   }
   return out;
+}
+
+// ---------------------------------------------------------------- ยอดย้อนหลังรายเดือน
+
+/**
+ * "ยอดขาย ย้อนหลัง" — ทุกเดือนที่เก็บไว้ (ใหม่ → เก่า): ตัน · % เป้า · ล้านบาท · เทียบปีก่อน + ตันรายเขต
+ * "ยอดขาย ย้อนหลัง F3" — เขตเดียว
+ */
+function salesHistoryMessages_(now, zoneQ) {
+  const months = salesMonthSnapshots_(now, 12);
+  if (!months.length) return NO_SHEET_SALES_TEXT;
+  const latest = months[0].snap;
+  let teamName = '';
+  if (zoneQ) {
+    const k = teamKey_(zoneQ);
+    const hit = months.map(function (x) { return x.snap.teams.find(function (t) { return teamKey_(t.name) === k; }); }).find(Boolean);
+    if (!hit) return 'ไม่มียอดของ ' + String(zoneQ).toUpperCase() + ' ค่ะ — มีเขต ' + latest.teams.map(function (t) { return t.name; }).join(', ') + ' นะคะ';
+    teamName = hit.name;
+  }
+  const pick = function (snap) {
+    if (!teamName) return snap.total;
+    return snap.teams.find(function (t) { return t.name === teamName; }) || null;
+  };
+  const open = function (snap) { return !snap.closed && snap.monthKey === latest.monthKey; };
+  const short = function (snap) { return snap.workingDaysPassed < snap.workingDaysTotal && !open(snap); };
+  const rowsOf = months.map(function (x) { return { snap: x.snap, m: pick(x.snap) }; }).filter(function (x) { return x.m; });
+  const anyAmt = rowsOf.some(function (x) { return x.snap.hasAmount || x.m.budgetAmt; });
+  const anyBudget = rowsOf.some(function (x) { return x.m.budgetTon; });
+  const anyLast = rowsOf.some(function (x) { return x.m.lastTon && !open(x.snap); });
+  const label = function (snap) { return monthLabel_(snap.asOf) + (open(snap) ? '*' : short(snap) ? '⚠️' : ''); };
+  const cols = [{ label: 'เดือน', flex: 4 }, { label: 'ตัน', flex: 4, align: 'end' }];
+  if (anyBudget) cols.push({ label: '% เป้า', flex: 3, align: 'end' });
+  if (anyAmt) cols.push({ label: 'ล้านบาท', flex: 4, align: 'end' });
+  if (anyLast) cols.push({ label: 'ปีก่อน', flex: 4, align: 'end' });
+  const body = [fxTable_(cols, rowsOf.map(function (x) {
+    const c = [label(x.snap), { t: fmtTon_(x.m.actualTon), bold: true }];
+    if (anyBudget) c.push(x.m.budgetTon ? { t: fmtPct_(x.m.achievement), color: open(x.snap) ? FX.text : pctColor_(x.m.achievement) } : '-');
+    if (anyAmt) c.push(fmtMB_(x.m.actualAmt));
+    if (anyLast) c.push(open(x.snap) ? '-' : growthCell_(x.m.actualTon, x.m.lastTon));
+    return c;
+  }), { margin: 'none' })];
+  if (!teamName) {
+    // ตันรายเขต: แถว = เดือน · คอลัมน์ = เขต
+    const zones = uniq_([].concat.apply([], months.map(function (x) { return x.snap.teams.map(function (t) { return t.name; }); })))
+      .sort(zoneCompare_).slice(0, 6);
+    if (zones.length > 1) {
+      body.push(fxSection_('📍 ตันรายเขต'));
+      body.push(fxTable_([{ label: 'เดือน', flex: 4 }].concat(zones.map(function (z) { return { label: z, flex: 3, align: 'end', size: 'xs' }; })),
+        months.map(function (x) {
+          return [label(x.snap)].concat(zones.map(function (z) {
+            const t = x.snap.teams.find(function (y) { return y.name === z; });
+            return t ? fmtTon_(t.actualTon) : '-';
+          }));
+        }), { margin: 'sm' }));
+    }
+  }
+  const notes = [];
+  if (open(latest)) {
+    const lm = pick(latest);
+    notes.push('* ' + monthLabel_(latest.asOf) + ' ยังไม่ปิด — ยอดถึง ' + fmtDate_(latest.asOf) +
+      (lm && lm.forecastPct !== null && lm.forecastPct !== undefined ? ' · คาดปิด ' + fmtPct_(lm.forecastPct) + ' ของเป้า' : ''));
+  }
+  if (rowsOf.some(function (x) { return short(x.snap); })) notes.push('⚠️ ไฟล์สุดท้ายของเดือนยังไม่ครบวันทำงาน');
+  if (anyBudget) notes.push('% เป้า = ตันที่ทำได้ ÷ เป้าตัน' + (anyLast ? ' · ปีก่อน = เทียบตันเดือนเดียวกันปีก่อน' : ''));
+  if (notes.length) body.push(fxNote_(notes.join('\n')));
+  const first = months[months.length - 1].snap;
+  const title = teamName ? '📈 ' + teamName + ' · ยอดย้อนหลัง' : '📈 ยอดขายย้อนหลัง · ทุกเขต';
+  const range = months.length > 1 ? monthLabel_(first.asOf) + ' – ' + monthLabel_(latest.asOf) : monthLabel_(latest.asOf);
+  const alt = title + ': ' + rowsOf.slice(0, 4).map(function (x) { return monthLabel_(x.snap.asOf) + ' ' + fmtTon_(x.m.actualTon) + ' ตัน'; }).join(' · ');
+  return fxMessage_(alt, fxBubble_({
+    title: title,
+    lines: ['รายเดือน ' + months.length + ' เดือน · ' + range, 'ข้อมูลล่าสุดถึง ' + fmtDateShortYear_(latest.asOf)],
+    body: body,
+    footer: 'ดูเดือนไหน: ยอดขาย ต.ค.' + (teamName ? ' ' + teamName : ' · ยอดขาย ต.ค. F3') +
+      '\nยอด ณ วันที่: ยอดขาย 15/11' + (teamName ? ' ' + teamName : '') + (months.length < 2 ? '\nเดือนต่อ ๆ ไปจะต่อท้ายตารางนี้เองค่ะ' : ''),
+  }));
 }

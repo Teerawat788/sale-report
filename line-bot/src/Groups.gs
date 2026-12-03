@@ -143,13 +143,14 @@ function morningDaysLeft_(now) {
  * โควตาจำกัด: กันโควตาไว้ให้กลุ่มหลักถึงสิ้นเดือน ที่เหลือจึงส่งกลุ่มอื่น · LINE ตอบ 429 (โควตาหมด) → หยุด
  * คืน { sent, skipped, failed } (รายการ id) และเก็บผลล่าสุดไว้ดูใน "กลุ่ม"
  */
-function pushToMorningGroups_(messages, now) {
-  return pushToGroups_(messages, now, true);
+function pushToMorningGroups_(messages, now, perGroup) {
+  return pushToGroups_(messages, now, true, { perGroup: perGroup });
 }
 
 /**
  * ส่งเข้าทุกกลุ่ม (กลุ่มหลักก่อน + กันโควตา) — record = เก็บผลไว้เป็น "ข้อความเช้าล่าสุด"
  * opt.noReserve = ห้องสั่งการสั่งส่งเอง: ไม่กันโควตาไว้ให้ข้อความเช้าวันหลัง (ใช้แค่โควตาที่เหลือจริง)
+ * opt.perGroup(id) = ข้อความเพิ่มเฉพาะกลุ่ม (การ์ดนัดหมายวันนี้) ส่งรวมในครั้งเดียวกัน · กลุ่มที่ไม่มีอะไรให้ส่ง = ข้าม
  * คืน { sent, skipped, failed, quota, why: { id: { code } | { quota, left, cost } } }
  */
 function pushToGroups_(messages, now, record, opt) {
@@ -157,8 +158,15 @@ function pushToGroups_(messages, now, record, opt) {
   const main = prop_('GROUP_ID', '');
   const report = { date: fmtDate_(now), sent: [], skipped: [], failed: [], quota: false, why: {} };
   let stop = false;
-  const push = function (id) {
-    const res = linePush_(id, messages);
+  const listFor = function (id) {
+    let extra = null;
+    if (o.perGroup) {
+      try { extra = o.perGroup(id); } catch (e) { console.error('ข้อความเฉพาะกลุ่ม: ' + (e && e.message || e)); }
+    }
+    return extra ? mergeMorning_(messages, extra) : messages;
+  };
+  const push = function (id, list) {
+    const res = linePush_(id, list);
     if (res && res.code < 300) { report.sent.push(id); return true; }
     report.failed.push(id);
     report.why[id] = { code: res ? res.code : 0 };
@@ -171,7 +179,10 @@ function pushToGroups_(messages, now, record, opt) {
     report.quota = true;
   };
   const targets = morningTargets_();
-  if (main && targets[0] === main) push(main);
+  if (main && targets[0] === main) {
+    const first = listFor(main);
+    if (first.length) push(main, first);
+  }
   const extras = targets.filter(function (id) { return id !== main; });
   if (stop) extras.forEach(function (id) { skip(id, { quota: true }); });
   if (extras.length && !stop) {
@@ -183,14 +194,16 @@ function pushToGroups_(messages, now, record, opt) {
     }
     extras.forEach(function (id) {
       if (stop) { skip(id, { quota: true }); return; }
-      if (left === Infinity) { push(id); return; }
+      const list = listFor(id);
+      if (!list.length) return;
+      if (left === Infinity) { push(id, list); return; }
       // นับคนไม่ได้ (LINE ไม่ตอบ) → ยังส่ง ถ้ายังมีโควตาเหลือ (ไม่งดเพราะแค่ไม่รู้จำนวน)
       const cost = groupMemberCount_(id);
       if (cost === null ? left <= 0 : cost > left) {
         skip(id, cost === null ? { quota: true } : { quota: true, left: Math.max(0, Math.floor(left)), cost: cost });
         return;
       }
-      if (push(id) && cost !== null) left -= cost;
+      if (push(id, list) && cost !== null) left -= cost;
     });
   }
   if (record) setProp_('LAST_MORNING_REPORT', JSON.stringify(report));
