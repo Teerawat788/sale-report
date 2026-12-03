@@ -178,7 +178,7 @@ function pushToGroups_(messages, now, record, opt) {
     report.why[id] = why;
     report.quota = true;
   };
-  const targets = morningTargets_();
+  const targets = o.only ? onlyTargets_(o.only) : morningTargets_();
   if (main && targets[0] === main) {
     const first = listFor(main);
     if (first.length) push(main, first);
@@ -290,14 +290,16 @@ function sendOrBroadcast_(sp, messages, what) {
  * → ส่งทุกกลุ่มที่ได้ข้อความเช้า (กลุ่มหลักก่อน ยกเว้นห้องสั่งการและกลุ่มที่ปิดไว้)
  * แล้วตอบว่าส่งเข้ากลุ่มไหนบ้าง และกลุ่มไหนไม่ได้ เพราะอะไร
  */
-function broadcast_(messages, what) {
-  if (!morningTargets_().length) return 'ยังไม่มีกลุ่มให้ส่งค่ะ (พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่ก่อนนะคะ)';
-  const r = pushToGroups_(messages, now_(), false, { noReserve: true });
+function broadcast_(messages, what, opt) {
+  const o = opt || {};
+  const targets = o.only ? onlyTargets_(o.only) : morningTargets_();
+  if (!targets.length) return o.only ? 'ไม่มีกลุ่มที่เลือกให้ส่งค่ะ (กลุ่มที่เลือกอาจยังไม่ได้รับอนุญาต)' : 'ยังไม่มีกลุ่มให้ส่งค่ะ (พิมพ์ "ลงทะเบียน" ในกลุ่มใหญ่ก่อนนะคะ)';
+  const r = pushToGroups_(messages, now_(), false, { noReserve: true, only: o.only });
   const label = /[A-Za-z0-9]$/.test(what) ? what + ' ' : what;
   const main = prop_('GROUP_ID', '');
-  const all = morningToAllGroups_();
+  const all = o.only ? true : morningToAllGroups_();
   const list = groupList_();
-  const off = all ? list.filter(function (g) { return g.off && !g.main && !g.control; }) : [];
+  const off = all && !o.only ? list.filter(function (g) { return g.off && !g.main && !g.control; }) : [];
   const total = r.sent.length + r.skipped.length + r.failed.length + off.length;
   const lines = [r.sent.length
     ? '✅ ส่ง' + label + 'เข้า ' + r.sent.length + (total > r.sent.length ? ' จาก ' + total : '') + ' กลุ่มแล้วค่ะ'
@@ -305,7 +307,7 @@ function broadcast_(messages, what) {
   r.sent.forEach(function (id) { lines.push((id === main ? '⭐ ' : '• ') + groupLabel_(id)); });
   const notSent = [];
   // เรียงตามลำดับการส่ง (กลุ่มหลักก่อน)
-  morningTargets_().filter(function (id) { return r.skipped.indexOf(id) >= 0 || r.failed.indexOf(id) >= 0; }).forEach(function (id) {
+  targets.filter(function (id) { return r.skipped.indexOf(id) >= 0 || r.failed.indexOf(id) >= 0; }).forEach(function (id) {
     const w = r.why[id] || {};
     if (w.quota || w.code === 429) {
       notSent.push('⏸️ ' + groupLabel_(id) + ' — โควตาข้อความ LINE ' + (w.cost ? 'ไม่พอ (เหลือ ' + w.left + ' · กลุ่มนี้ ' + w.cost + ' คน)' : 'หมด'));
@@ -321,8 +323,62 @@ function broadcast_(messages, what) {
   if (!all) { lines.push(''); lines.push('ℹ️ ตอนนี้ตั้งให้ส่งเฉพาะกลุ่มหลัก (LOCK_GROUPS / ALL_GROUPS)'); }
   lines.push('');
   lines.push('กลุ่มที่ไม่มีในรายการนี้ = น้องขุนศึกยังไม่รู้จัก → พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้ง แล้วสั่งใหม่');
-  lines.push('ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
+  lines.push(o.hint || 'ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>');
   return lines.join('\n');
+}
+
+/** กลุ่มที่เลือกเอง (เรียงตามรายการ กลุ่มหลักก่อน) — ไม่รวมห้องสั่งการ/กลุ่มที่ไม่อนุญาต · ส่งได้แม้ปิดข้อความเช้าไว้ */
+function onlyTargets_(ids) {
+  return groupList_().filter(function (g) {
+    return ids.indexOf(g.id) >= 0 && !g.control && (g.main || isAllowedChat_(g.id));
+  }).map(function (g) { return g.id; });
+}
+
+/**
+ * "2 3" / "2,3" / "ทีม F3" / "ทีม F3, ทีมใต้" → { ids } · "ทุกกลุ่ม" → { all: true } · ไม่พบ → { error }
+ */
+function resolveGroupList_(q) {
+  const t = String(q || '').trim();
+  if (/^(?:ทุกกลุ่ม|ทั้งหมด|ทุกคน|all)$/i.test(t)) return { all: true };
+  const parts = /^\d{1,2}(?:[\s,]+\d{1,2})*$/.test(t) ? t.split(/[\s,]+/) : t.split(/\s*,\s*/);
+  const ids = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    const f = findGroupArg_(parts[i].replace(/^กลุ่ม\s*(?=\d)/, ''));
+    if (f.error !== undefined) return { error: f.error || 'ไม่พบกลุ่ม "' + parts[i] + '" ค่ะ' };
+    if (f.g.control) return { error: 'ส่งเข้าห้องสั่งการไม่ได้ค่ะ' };
+    if (!f.g.main && !isAllowedChat_(f.g.id)) return { error: '⛔ "' + groupLabel_(f.g.id) + '" ยังไม่ได้รับอนุญาตค่ะ — อนุญาตก่อน: อนุญาตกลุ่ม ' + groupLabel_(f.g.id) };
+    if (ids.indexOf(f.g.id) < 0) ids.push(f.g.id);
+  }
+  return ids.length ? { ids: ids } : { error: 'บอกกลุ่มด้วยค่ะ เช่น ถึง 2 3 ข้อความ (พิมพ์ "กลุ่ม" ดูเลข)' };
+}
+
+/** กลุ่มที่ประกาศ/ข้อความจากห้องสั่งการส่งไป (ไม่ตั้ง = ทุกกลุ่มที่เปิดรับ) */
+function announceGroups_() {
+  const known = groupList_().map(function (g) { return g.id; });
+  return jsonListProp_('ANNOUNCE_GROUPS').filter(function (id) { return known.indexOf(id) >= 0; });
+}
+
+/** ห้องสั่งการ: "กลุ่มประกาศ" ดู · "กลุ่มประกาศ 2 3" เลือก · "กลุ่มประกาศ ทุกกลุ่ม" กลับเป็นทุกกลุ่ม */
+function announceGroupsCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const q = String(argText || '').trim();
+  let head = '';
+  if (q) {
+    const r = resolveGroupList_(q);
+    if (r.error) return r.error;
+    setProp_('ANNOUNCE_GROUPS', r.all ? '' : JSON.stringify(r.ids));
+    head = r.all ? '✅ ประกาศส่งทุกกลุ่มแล้วค่ะ\n\n' : '✅ เลือกกลุ่มที่รับประกาศแล้วค่ะ\n\n';
+  }
+  const on = announceGroups_();
+  const list = groupList_().filter(function (g) { return !g.control; });
+  const rows = list.map(function (g, i) {
+    const yes = on.length ? on.indexOf(g.id) >= 0 : !g.off && (g.main || isAllowedChat_(g.id));
+    return (i + 1) + '. ' + (yes ? '✅ ' : '— ') + groupLabel_(g.id) + (g.main ? ' ⭐' : '');
+  });
+  return head + '📣 กลุ่มที่รับประกาศ' + (on.length ? ' (เลือกไว้ ' + on.length + ' กลุ่ม)' : ' (ทุกกลุ่มที่เปิดรับ)') + '\n' +
+    (rows.length ? rows.join('\n') : 'ยังไม่รู้จักกลุ่มไหน — พิมพ์อะไรก็ได้ในกลุ่มนั้น 1 ครั้งก่อนค่ะ') +
+    '\n\nเลือก: กลุ่มประกาศ 2 3 · ทุกกลุ่ม: กลุ่มประกาศ ทุกกลุ่ม\nครั้งเดียว: ถึง 2 3 ข้อความ · ถึง <ชื่อกลุ่ม>: ข้อความ';
 }
 
 /** ห้องสั่งการ: "ตั้งกลุ่มหลัก 2" / "ตั้งกลุ่มหลัก ทีมขาย" — กลุ่มหลักได้ข้อความก่อนเสมอ (ปิดไม่ได้) */
@@ -523,7 +579,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['announcegroups', 'autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
