@@ -1480,10 +1480,16 @@ test('ไฟล์กำหนดการ + ตั้งลิงก์ผ่�
   assert.match(bot.say('ตั้งลิงก์ เข้าพบ https://example.sharepoint.com/:x:/g/Visit?e=XyZ', { groupId: 'Cmine' }), /^✅ ตั้งลิงก์ "บันทึกการเข้าพบลูกค้า"/);
   assert.match(bot.say('ตั้งลิงก์ บันทึก https://example.sharepoint.com/:f:/g/Folder', { groupId: 'Cmine' }), /^✅ ตั้งลิงก์โฟลเดอร์บันทึกแล้วค่ะ/);
   assert.match(bot.say('ตั้งลิงก์ ยอด https://example.com', { groupId: 'Cmine' }), /^ไม่รู้จักไฟล์ "ยอด" ค่ะ/);
-  assert.strictEqual(bot.say('ตั้งลิงก์ ลูกปลา www.example.com', { groupId: 'Cmine' }), 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ');
+  assert.strictEqual(bot.say('ตั้งลิงก์ ลูกปลา www.example.com', { groupId: 'Cmine' }), 'ลิงก์ "ข้อมูลลูกปลา" ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ');
   assert.strictEqual(bot.say('ตั้งลิงก์ กำหนดการ https://evil.example.com', { groupId: 'Cmain' }), null);
   assert.deepStrictEqual([bot.props.SCHEDULE_LINK, bot.props.REPORT_LINK, bot.props.NOTE_LINK],
     ['https://example.sharepoint.com/:x:/g/Sched?e=AbC', 'https://example.sharepoint.com/:x:/g/Visit?e=XyZ', 'https://example.sharepoint.com/:f:/g/Folder']);
+  // หลายบรรทัดในข้อความเดียว + เตือนลิงก์ซ้ำ (คัดลอกผิดไฟล์)
+  const two = bot.say('ตั้งลิงก์ เข้าพบ https://example.sharepoint.com/:x:/g/Same\nตั้งลิงก์ กำหนดการ https://example.sharepoint.com/:x:/g/Same', { groupId: 'Cmine' });
+  assert.match(two, /^✅ ตั้งลิงก์ "บันทึกการเข้าพบลูกค้า" แล้วค่ะ\n✅ ตั้งลิงก์ "จดบันทึกกำหนดการ" แล้วค่ะ\n\nทุกกลุ่มพิมพ์ ลิงก์[\s\S]*⚠️ "บันทึกการเข้าพบลูกค้า" กับ "จดบันทึกกำหนดการ" ใช้ลิงก์เดียวกัน/);
+  const fixed = bot.say('ตั้งลิงก์ เข้าพบ https://example.sharepoint.com/:x:/g/Visit?e=XyZ\nตั้งลิงก์ กำหนดการ https://example.sharepoint.com/:x:/g/Sched?e=AbC', { groupId: 'Cmine' });
+  assert.doesNotMatch(fixed, /⚠️/);
+  assert.match(bot.say('ตั้งลิงก์ เข้าพบ https://example.com/a กำหนดการ', { groupId: 'Cmine' }), /^ตั้ง: ตั้งลิงก์ <ชื่อไฟล์> <ลิงก์>/);
   // ทุกกลุ่มพิมพ์คำ → ปุ่มเปิดไฟล์
   for (const c of ['ไฟล์กำหนดการ', 'กำหนดการ', 'ไฟล์นัด']) assert.deepStrictEqual(uris(replyOf(bot, c, 'Cother').m), ['https://example.sharepoint.com/:x:/g/Sched?e=AbC'], c);
   for (const c of ['ไฟล์เข้าพบ', 'ดูรายงาน', 'บันทึกการเข้าพบ']) assert.deepStrictEqual(uris(replyOf(bot, c).m), ['https://example.sharepoint.com/:x:/g/Visit?e=XyZ'], c);
