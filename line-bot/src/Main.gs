@@ -61,12 +61,12 @@ function handleEvent_(ev) {
     lineReply_(ev.replyToken, withQuickReply_(
       '👋 สวัสดีค่ะทีมขาย! น้องขุนศึกเป็นบอทผู้ช่วยของทีมค่ะ\n' +
       (registered ? morning : 'พิมพ์ "ลงทะเบียน" เพื่อให้น้องขุนศึกส่งยอดและแจ้งเตือนเข้ากลุ่มนี้นะคะ\n') +
-      (noteOn_('NOTE_LOG') ? '📒 น้องขุนศึกจดข้อความในกลุ่มไว้เป็นบันทึกทีม และจดนัด (วัน/เวลาข้างหน้า) เพื่อเตือนตอนเช้าค่ะ\n' : '') +
+      (noteGroupOn_(chatId_(source)) ? '📒 กลุ่มนี้น้องขุนศึกจดการเข้าพบลูกค้า และนัด (วัน/เวลาข้างหน้า) เพื่อเตือนตอนเช้าค่ะ\n' : '') +
       'พิมพ์ "เมนู" เพื่อดูคำสั่งทั้งหมดได้เลยค่ะ', registered ? ['เมนู', 'ยอดขาย'] : ['ลงทะเบียน', 'เมนู']));
     return;
   }
   if (ev.type !== 'message' || !ev.message) return;
-  // สมุดบันทึกทีม: จดทุกข้อความในกลุ่ม หลังตอบเสร็จ (ไม่ทำให้ตอบช้า) — Notes.gs
+  // สมุดบันทึกทีม: จดการเข้าพบ/นัดหมาย ในกลุ่มที่เปิดบันทึก หลังตอบเสร็จ (ไม่ทำให้ตอบช้า) — Notes.gs
   const note = { kind: '', appts: [] };
   try {
     handleMessage_(ev, source, registered, note);
@@ -118,7 +118,7 @@ function handleMessage_(ev, source, registered, note) {
   if (ev.message.type === 'location') {
     if (blocked) return;
     const cust = attachVisitLocation_(source.userId, ev.message, now_());
-    if (cust) lineReply_(ev.replyToken, '📌 แนบตำแหน่งการเข้าพบ ' + cust + ' แล้วค่ะ');
+    if (cust) { note.kind = 'เยี่ยม'; lineReply_(ev.replyToken, '📌 แนบตำแหน่งการเข้าพบ ' + cust + ' แล้วค่ะ'); }
     return;
   }
   if (ev.message.type !== 'text') return;
@@ -166,7 +166,7 @@ function handleMessage_(ev, source, registered, note) {
     const icon = visit.type.indexOf('ติดตาม') === 0 ? '📞' : '🤝';
     // นัดครั้งหน้าในบันทึก (เช่น "นัดส่งของ 10/12") → จดเป็นนัด เตือนเช้าวันนั้น
     let apptAck = '';
-    try {
+    if (noteGroupOn_(chatId_(source))) try {
       const saved = noteAppointments_(visit.note || '', { chatId: chatId_(source), source: source, now: now_(), prefix: visit.customer, needDate: true, full: stripped.multiline });
       note.appts = apptIds_(saved);
       const lines = apptAckLines_(saved, now_(), { today: true });
@@ -649,6 +649,14 @@ function runCommand_(p, ctx) {
     case 'notes':
       return notesCommand_(p.argText, ctx);
 
+    case 'notegroups':
+      if (!adminAllowed_(ctx)) return null;
+      return noteGroupsCard_('');
+
+    case 'noteon':
+    case 'noteoff':
+      return setNoteGroups_(ctx, p.argText, p.cmd === 'noteon');
+
     case 'cancelappt':
       return cancelApptCommand_(p.args, ctx);
 
@@ -725,14 +733,14 @@ const HELP_TEXT = [
   '• ราคาปลา ย้อนหลัง · ราคาปลา พ.ย.',
   '• ราคาปลานิล ย้อนหลัง · กราฟปลานิล — กราฟแท่งสีละเขต',
   '',
-  '📒 บันทึกทีม + นัดหมาย (จดเองทุกข้อความ ไม่ต้องใช้คำสั่ง)',
+  '📒 บันทึกทีม + นัดหมาย (จดเฉพาะการเข้าพบ + นัด ในกลุ่มที่เปิดไว้)',
   '• พิมพ์นัด/งานล่วงหน้าในกลุ่มได้เลย เช่น',
   '  พรุ่งนี้ 10 โมง เข้าพบลูกค้า · 15/12 ส่งตัวอย่าง',
   '  → น้องขุนศึกจดนัด แล้วเตือนเช้าวันนัดค่ะ',
   '• นัดหมาย · นัดหมาย พรุ่งนี้ · นัดหมาย สัปดาห์หน้า',
   '• ยกเลิกนัด 3 · เลื่อนนัด 3 10/12 บ่าย 2',
   '• บันทึกทีม · บันทึกทีม เมื่อวาน · บันทึกทีม 3/12',
-  '• บันทึกทีม <คำ> — ค้นข้อความเก่า',
+  '• บันทึกทีม <คำ> — ค้นการเข้าพบ/นัดที่จดไว้',
   '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
@@ -785,6 +793,8 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• ยกเลิกแผน',
   '',
   '📒 บันทึกทีม/นัดหมาย — ในห้องนี้เห็นทุกกลุ่ม',
+  '• บันทึกกลุ่ม — กลุ่มไหนจด/ไม่จด',
+  '• เปิดบันทึก 2 · ปิดบันทึก 2 (ใส่หลายเลข/ชื่อกลุ่ม/ทุกกลุ่ม)',
   '• ประกาศที่มีวัน/เวลา = จดเป็นนัดของทุกกลุ่ม',
   '• ไฟล์: ชีท "บันทึกทีม" และ "นัดหมาย" ในสเปรดชีตของบอท',
   '',

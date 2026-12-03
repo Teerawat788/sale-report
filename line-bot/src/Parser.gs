@@ -59,11 +59,14 @@ const COMMANDS = {
   appts: ['นัดหมาย', 'ดูนัด', 'ดูนัดหมาย', 'ตารางนัด', 'รายการนัด'],
   notes: ['บันทึกทีม', 'ดูบันทึกทีม', 'สมุดทีม', 'สมุดบันทึก', 'โน้ตทีม', 'โน๊ตทีม', 'บันทึกแชท', 'ค้นบันทึก', 'ค้นแชท', 'ค้นข้อความ', 'หาข้อความ'],
   cancelappt: ['ยกเลิกนัด', 'ลบนัด'],
+  notegroups: ['บันทึกกลุ่ม', 'กลุ่มบันทึก', 'กลุ่มที่บันทึก', 'กลุ่มที่จด'],
+  noteon: ['เปิดบันทึก'],
+  noteoff: ['ปิดบันทึก', 'หยุดบันทึก'],
   moveappt: ['เลื่อนนัด', 'แก้นัด'],
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['friends', 'groups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['friends', 'groups', 'notegroups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -131,7 +134,7 @@ function parseCommand_(text) {
   if (cmd === 'notes' && args.length > 4) return null;
   if (cmd === 'cancelappt' && !(args.length && args.length <= 10 && args.every(function (a) { return /^#?\d+$/.test(a); }))) return null;
   if (cmd === 'moveappt' && !(args.length && args.length <= 8 && /^#?\d+$/.test(args[0]))) return null;
-  if ((cmd === 'allowgroup' || cmd === 'revokegroup') && args.length > 8) return null;
+  if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
       args.length > 8) return null;
