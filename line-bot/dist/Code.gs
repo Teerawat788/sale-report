@@ -37,6 +37,8 @@
  *  NOTE_AI                    (ไม่บังคับ) off = ไม่ให้ AI (Gemini) ช่วยดูว่าข้อความที่พิมพ์อิสระเป็นการเข้าพบ/ติดตามลูกค้าไหม (ใช้แค่คำที่ตั้งไว้)
  *  NOTE_APPT                  (ไม่บังคับ) off = ไม่จับวัน/เวลาล่วงหน้าในแชทเป็นนัด (ชีท "นัดหมาย" · เตือนเช้าวันนัด)
  *  NOTE_ACK                   (ไม่บังคับ) off = จดเงียบ ๆ ไม่ตอบ "📌 จดนัดไว้แล้วค่ะ" / "📒 บันทึก…แล้วค่ะ" ในกลุ่ม (แท็กบอท/ห้องสั่งการยังตอบ)
+ *  AUTO_ANNOUNCE              (ไม่บังคับ) false = ข้อความทั่วไปในห้องสั่งการไม่ส่งทุกกลุ่ม (กลับไปเป็นถามบอท) · สั่งในแชท: ประกาศอัตโนมัติ ปิด/เปิด
+ *  ANNOUNCE_TAG_ALL           (ไม่บังคับ) false = ประกาศไม่ใส่ @All ให้เอง
  *  NOTE_SHEET_ID              (ไม่บังคับ) Google Sheet แยกสำหรับบันทึกทีม/นัดหมาย (ว่าง = สเปรดชีตเดียวกับยอดขาย)
  *  LAST_APPT_REMIND           (บอทจัดการเอง) วันที่เตือนนัดตอนเช้าล่าสุด
  *  ALLOWED_GROUPS             (บอทจัดการเอง) กลุ่มที่ห้องสั่งการอนุญาต นอกจากกลุ่มหลัก + ห้องสั่งการ — สั่งด้วย อนุญาตกลุ่ม / ยกเลิกกลุ่ม
@@ -205,6 +207,7 @@ const COMMANDS = {
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม', 'ไฟล์เข้าพบ', 'บันทึกการเข้าพบ', 'ลิงก์เข้าพบ', 'ลิงค์เข้าพบ'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   schedulelink: ['ไฟล์กำหนดการ', 'กำหนดการ', 'ลิงก์กำหนดการ', 'ลิงค์กำหนดการ', 'ไฟล์นัด', 'ไฟล์นัดหมาย', 'ตารางกำหนดการ'],
+  autoannounce: ['ประกาศอัตโนมัติ', 'แจ้งอัตโนมัติ'],
   setlink: ['ตั้งลิงก์', 'ตั้งลิงค์', 'ใส่ลิงก์', 'ใส่ลิงค์'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
   pricehelp: ['คู่มือราคา', 'คู่มือราคาปลา', 'วิธีบันทึกราคา', 'วิธีบันทึกราคาปลา'],
@@ -309,6 +312,7 @@ function parseCommand_(text) {
   if (cmd === 'moveappt' && !(args.length && args.length <= 8 && /^#?\d+$/.test(args[0]))) return null;
   if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
   if (cmd === 'notelink' && args.length > 1) return null;
+  if (cmd === 'autoannounce' && args.length > 1) return null;
   // หลายไฟล์ในข้อความเดียว: "ตั้งลิงก์ เข้าพบ <ลิงก์>\nตั้งลิงก์ กำหนดการ <ลิงก์>"
   if (cmd === 'setlink' && args.length > 3 &&
       !(args.length <= 16 && args.some(function (a) { return /^https:\/\//i.test(a); }))) return null;
@@ -8568,7 +8572,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
@@ -9191,13 +9195,7 @@ function handleMessage_(ev, source, registered, note) {
   // (กลุ่มอื่นพิมพ์ "พูด..." เป็นแชทปกติ — ไม่ดักไว้)
   const announce = String(ev.message.text || '').match(ANNOUNCE_RE);
   if (announce && isControlRoom_(source)) {
-    note.kind = 'ประกาศ';
-    const sent = broadcast_([reminderMessage_(announce[2].trim())], 'ข้อความ');
-    // ประกาศที่มีวันนัด (พรุ่งนี้ประชุม 9 โมง) → จดเป็นนัดของทุกกลุ่ม เตือนเช้าวันนั้น
-    const saved = noteAppointments_(announce[2].replace(/@\S+/g, ' '), { chatId: APPT_ALL, source: source, now: now_(), full: announce[2] });
-    note.appts = apptIds_(saved);
-    const ack = apptAckLines_(saved, now_(), { all: true, today: true });
-    lineReply_(ev.replyToken, sent + (ack.length ? '\n\n' + ack.join('\n') : ''));
+    announceAll_(announce[2], source, ev.replyToken, note, false);
     return;
   }
   if (isControlRoom_(source) && ANNOUNCE_EMPTY_RE.test(ev.message.text || '')) {
@@ -9282,6 +9280,12 @@ function handleMessage_(ev, source, registered, note) {
     // แท็ก @น้องขุนศึก แล้วถาม / ห้องสั่งการพิมพ์อะไรก็ได้ (มี "ถาม" นำหน้าหรือไม่ก็ได้) → AI ตอบจากข้อมูลจริง
     const ask = stripped.text.match(/^ถาม\s+([\s\S]+)$/);
     const toBot = stripped.botMentioned || isControlRoom_(source);
+    // ห้องสั่งการพิมพ์ข้อความทั่วไป (วันนี้มีประชุม…) → ส่งทุกกลุ่ม + @All อัตโนมัติ
+    // ถามบอท: ถาม … หรือแท็กบอท · ปิด: ประกาศอัตโนมัติ ปิด
+    if (isControlRoom_(source) && !blocked && !ask && !stripped.botMentioned && autoAnnounceText_(stripped.multiline)) {
+      announceAll_(stripped.multiline, source, ev.replyToken, note, true);
+      return;
+    }
     // จดนัดจากแชท: มีวัน/เวลาข้างหน้า (พรุ่งนี้ 10 โมง เข้าพบ…) → จด + เตือนเช้าวันนัด (Notes.gs)
     if (!blocked && !isDM && !ask && !ADMIN_TEXT_CMD_RE.test(stripped.text) && noteChat_(stripped.multiline, { source: source, now: now_(), replyToken: ev.replyToken, toBot: toBot, note: note })) return;
     // แชทส่วนตัว = ถามได้เลยไม่ต้องแท็ก (เหมือนห้องสั่งการ) · ไม่มี AI → บอกวิธีพิมพ์แทนการเงียบ
@@ -9320,6 +9324,50 @@ function handleMessage_(ev, source, registered, note) {
   if (reply) { note.kind = 'คำสั่ง'; lineReply_(ev.replyToken, reply); return; }
   // "นัดหมาย พรุ่งนี้ ฟาร์มสมมติ" / "บันทึกทีม พรุ่งนี้ประชุม 9 โมง" (ไม่ใช่คำดู) → จดนัดเหมือนแชทปกติ
   if (!blocked && !isDM && (parsed.cmd === 'appts' || parsed.cmd === 'notes')) noteChat_(stripped.multiline, { source: source, now: now_(), replyToken: ev.replyToken, toBot: isControlRoom_(source), note: note });
+}
+
+/**
+ * ห้องสั่งการ → ส่งข้อความเข้าทุกกลุ่มที่เปิดรับ · ใส่ @All (แท็กทุกคน) ให้เองถ้ายังไม่มี
+ * ข้อความมีวัน/เวลา (พรุ่งนี้ประชุม 9 โมง) → จดเป็นนัดของทุกกลุ่ม เตือนเช้าวันนั้น
+ */
+function announceAll_(text, source, replyToken, note, auto) {
+  const body = String(text || '').trim();
+  const withAll = /@all\b/i.test(body) || !flag_('ANNOUNCE_TAG_ALL') ? body : '@All ' + body;
+  note.kind = 'ประกาศ';
+  const sent = broadcast_([reminderMessage_(withAll)], 'ข้อความ');
+  const saved = noteAppointments_(body.replace(/@\S+/g, ' '), { chatId: APPT_ALL, source: source, now: now_(), full: body });
+  note.appts = apptIds_(saved);
+  const ack = apptAckLines_(saved, now_(), { all: true, today: true });
+  lineReply_(replyToken, sent + (ack.length ? '\n\n' + ack.join('\n') : '') +
+    (auto ? '\n\n💡 ห้องนี้พิมพ์อะไร = ส่งทุกกลุ่ม · ถามบอท: ถาม … · ปิด: ประกาศอัตโนมัติ ปิด' : ''));
+}
+
+/** ข้อความทั่วไปในห้องสั่งการที่ควรส่งทุกกลุ่ม — ไม่ใช่คำตอบสั้น ๆ / อีโมจิ / คำสั่งที่พิมพ์ไม่ครบ */
+function autoAnnounceText_(text) {
+  if (!flag_('AUTO_ANNOUNCE')) return false;
+  const t = String(text || '').trim();
+  if (!/[ก-๙a-z0-9]/i.test(t) || t.replace(/\s/g, '').length < 4) return false;
+  // จดเอง (จด… / บันทึก…) = บันทึกทีมของห้องนี้ · ถามบอท / ขอให้บอททำ = AI ตอบ
+  if (/^(?:จด|บันทึก|โน้ต|โน๊ต|ช่วย|สรุป|วิเคราะห์|คำนวณ|แนะนำ)/.test(t)) return false;
+  if (/(?:ไหม|มั้ย|มั๊ย|หรือเปล่า|รึเปล่า|หรือยัง|อะไร|เท่าไร|เท่าไหร่|ยังไง|อย่างไร|ที่ไหน|เมื่อไร|เมื่อไหร่|หน่อย|\?)\s*(?:ครับ|ค่ะ|คะ|จ้ะ|จ๊ะ|นะ)?\s*$/.test(t)) return false;
+  if (/^(?:ok|okay|โอเค\S*|ครับ\S*|ค่ะ|คะ|จ้า|จ้ะ|ได้\S{0,4}|รับทราบ\S*|ขอบคุณ\S*|thx|thanks?|5{3,}|ทดสอบ|test)$/i.test(t)) return false;
+  // คำแรกเป็นคำสั่ง (เช่น ตั้งลิงก์ … ที่พิมพ์ไม่ครบ) → ไม่ส่งออกไปทุกกลุ่ม
+  const first = t.split(/\s+/)[0].replace(/^[\/!]/, '').toLowerCase();
+  const cmd = ALIAS_TO_CMD[first];
+  // คำสั่งเดิมที่ปิดไว้ (วันนี้ / พรุ่งนี้ / งาน …) = คำธรรมดา → ส่งได้
+  return !cmd || (LEGACY_CMDS.indexOf(cmd) >= 0 && !flag_('LEGACY_COMMANDS', false));
+}
+
+/** ห้องสั่งการ: ประกาศอัตโนมัติ เปิด/ปิด — พิมพ์ข้อความทั่วไปแล้วส่งทุกกลุ่ม + @All */
+function autoAnnounceCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const a = String(argText || '').trim();
+  if (/^(?:เปิด|on)$/i.test(a)) setProp_('AUTO_ANNOUNCE', 'true');
+  else if (/^(?:ปิด|off)$/i.test(a)) setProp_('AUTO_ANNOUNCE', 'false');
+  else if (a) return 'พิมพ์ ประกาศอัตโนมัติ เปิด หรือ ประกาศอัตโนมัติ ปิด ค่ะ';
+  return flag_('AUTO_ANNOUNCE')
+    ? '📣 ประกาศอัตโนมัติ: เปิด\nห้องสั่งการพิมพ์ข้อความทั่วไป (เช่น วันนี้มีประชุม 13:00) → ส่งทุกกลุ่ม + @All ให้เลย\nถามบอทพิมพ์ ถาม … · ปิด: ประกาศอัตโนมัติ ปิด'
+    : '🔕 ประกาศอัตโนมัติ: ปิด\nข้อความทั่วไปในห้องสั่งการ = ถามบอท · ส่งทุกกลุ่มพิมพ์ ประกาศ … หรือ ส่งแจ้งเตือน …';
 }
 
 /** คำสั่งผู้ดูแล: มีห้องสั่งการแล้ว → ใช้ได้เฉพาะห้องสั่งการ และแชทส่วนตัวของผู้ดูแล */
@@ -9480,6 +9528,9 @@ function runCommand_(p, ctx) {
 
     case 'schedulelink':
       return teamLinksMessage_(['schedule']);
+
+    case 'autoannounce':
+      return autoAnnounceCommand_(ctx, p.argText);
 
     case 'setlink':
       return setTeamLinkCommand_(ctx, p.argText);
@@ -9860,7 +9911,9 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '  กลุ่มที่ไม่อนุญาต: น้องขุนศึกแจ้งไม่อนุญาต ออกเอง และแจ้งห้องนี้',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
-  '• ประกาศ / ส่งแจ้งเตือน <ข้อความ> — ส่งทุกกลุ่ม (ใส่ @All = แท็กทุกคน)',
+  '• พิมพ์ข้อความในห้องนี้ได้เลย เช่น วันนี้มีประชุม 13:00 → ส่งทุกกลุ่ม + @All ให้เอง',
+  '  (ถามบอท: ถาม … · ปิด/เปิด: ประกาศอัตโนมัติ ปิด / เปิด)',
+  '• ประกาศ / ส่งแจ้งเตือน <ข้อความ> — ส่งทุกกลุ่ม + @All',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
   '• ส่งราคาปลา — การ์ดราคา + เขตที่ยังไม่กรอก',
   '• เตือนราคาปลา — ข้อความสั้น: เขตไหนยังไม่กรอก ขาดปลาตัวไหน',
