@@ -30,9 +30,10 @@
  *  VISIT_EMAIL                (ไม่บังคับ) อีเมลที่รับบันทึกการเข้าพบทุกครั้ง → Power Automate เพิ่มแถวในไฟล์ Excel
  *  NOTE_GROUPS                (บอทจัดการเอง) กลุ่มที่จดการเข้าพบ/นัดหมาย — สั่งด้วย เปิดบันทึก / ปิดบันทึก (ยังไม่ตั้ง = กลุ่มหลัก · ห้องสั่งการจดเสมอ)
  *  NOTE_LOG                   (ไม่บังคับ) off = ไม่จดลงชีท "บันทึกทีม" (จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย · แชททั่วไปไม่จด · ไม่จดแชทส่วนตัว)
+ *  NOTE_LINK                  (ตั้งในห้องสั่งการ: ตั้งลิงก์บันทึก <ลิงก์>) ลิงก์โฟลเดอร์เก็บบันทึก แนบในข้อความ "บันทึกแล้ว"
  *  NOTE_AI                    (ไม่บังคับ) off = ไม่ให้ AI (Gemini) ช่วยดูว่าข้อความที่พิมพ์อิสระเป็นการเข้าพบ/ติดตามลูกค้าไหม (ใช้แค่คำที่ตั้งไว้)
  *  NOTE_APPT                  (ไม่บังคับ) off = ไม่จับวัน/เวลาล่วงหน้าในแชทเป็นนัด (ชีท "นัดหมาย" · เตือนเช้าวันนัด)
- *  NOTE_ACK                   (ไม่บังคับ) off = จดนัดเงียบ ๆ ไม่ตอบ "📌 จดนัดไว้แล้วค่ะ" ในกลุ่ม (แท็กบอท/ห้องสั่งการยังตอบ)
+ *  NOTE_ACK                   (ไม่บังคับ) off = จดเงียบ ๆ ไม่ตอบ "📌 จดนัดไว้แล้วค่ะ" / "📒 บันทึก…แล้วค่ะ" ในกลุ่ม (แท็กบอท/ห้องสั่งการยังตอบ)
  *  NOTE_SHEET_ID              (ไม่บังคับ) Google Sheet แยกสำหรับบันทึกทีม/นัดหมาย (ว่าง = สเปรดชีตเดียวกับยอดขาย)
  *  LAST_APPT_REMIND           (บอทจัดการเอง) วันที่เตือนนัดตอนเช้าล่าสุด
  *  ALLOWED_GROUPS             (บอทจัดการเอง) กลุ่มที่ห้องสั่งการอนุญาต นอกจากกลุ่มหลัก + ห้องสั่งการ — สั่งด้วย อนุญาตกลุ่ม / ยกเลิกกลุ่ม
@@ -224,6 +225,8 @@ const COMMANDS = {
   appts: ['นัดหมาย', 'ดูนัด', 'ดูนัดหมาย', 'ตารางนัด', 'รายการนัด'],
   notes: ['บันทึกทีม', 'ดูบันทึกทีม', 'สมุดทีม', 'สมุดบันทึก', 'โน้ตทีม', 'โน๊ตทีม', 'บันทึกแชท', 'ค้นบันทึก', 'ค้นแชท', 'ค้นข้อความ', 'หาข้อความ'],
   cancelappt: ['ยกเลิกนัด', 'ลบนัด'],
+  cancelnote: ['ยกเลิกบันทึก', 'ลบบันทึก'],
+  notelink: ['ตั้งลิงก์บันทึก', 'ตั้งลิงค์บันทึก', 'ลิงก์บันทึก', 'ลิงค์บันทึก'],
   notegroups: ['บันทึกกลุ่ม', 'กลุ่มบันทึก', 'กลุ่มที่บันทึก', 'กลุ่มที่จด'],
   noteon: ['เปิดบันทึก'],
   noteoff: ['ปิดบันทึก', 'หยุดบันทึก'],
@@ -231,7 +234,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['friends', 'groups', 'notegroups', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['friends', 'groups', 'notegroups', 'cancelnote', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -300,6 +303,7 @@ function parseCommand_(text) {
   if (cmd === 'cancelappt' && !(args.length && args.length <= 10 && args.every(function (a) { return /^#?\d+$/.test(a); }))) return null;
   if (cmd === 'moveappt' && !(args.length && args.length <= 8 && /^#?\d+$/.test(args[0]))) return null;
   if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
+  if (cmd === 'notelink' && args.length > 1) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
       args.length > 8) return null;
@@ -7043,14 +7047,17 @@ function setNoteGroups_(ctx, argText, on) {
 /** ข้อความรายงานการเข้าพบที่ไม่ได้พิมพ์ตามรูปแบบบันทึกเข้าพบ เช่น "วันนี้เข้าพบสมมติฟาร์ม ปลาโตดี" */
 const VISIT_REPORT_RE = /เข้าพบ|เยี่ยม(?:ลูกค้า|ฟาร์ม|บ่อ|ร้าน)|(?:เข้า|ลง|ไป|แวะ)(?:ฟาร์ม|บ่อ|พื้นที่|ร้าน)|พบลูกค้า|รายงาน(?:การ)?(?:เข้าพบ|เยี่ยม)/;
 /** ข้อความติดตามลูกค้า (ไม่ได้ไปพบ) เช่น "โทรหาลูกค้าสมมติฟาร์ม ตกลงสั่ง 2 ตัน" */
-const FOLLOW_REPORT_RE = /ติดตาม(?:ลูกค้า|ผล|การเลี้ยง)|โทร(?:หา|คุย)|คุยกับ(?:ลูกค้า|ร้าน|ฟาร์ม|เจ้าของ|คุณ)|ลูกค้า\S{0,30}(?:สั่ง|ตกลง|สนใจ|ขอ|แจ้ง|บอก|ร้องเรียน|ติดปัญหา|ยกเลิก|เปลี่ยน)|ส่งของ(?:ให้)?(?:ลูกค้า|ร้าน|ฟาร์ม)|(?:ใบ)?เสนอราคา|ปิดการขาย|(?:ได้|รับ)ออเดอร์|ผลการเลี้ยง|จับปลา|ปล่อยลูกปลา|เก็บเงิน|วางบิล/;
+const FOLLOW_REPORT_RE = /ติดตามลูกค้า|โทร(?:หา|คุย)|คุยกับ(?:ลูกค้า|ร้าน|ฟาร์ม|เจ้าของ|คุณ)|ลูกค้า\S{0,30}(?:สั่ง|ตกลง|สนใจ|ขอ|แจ้ง|บอก|ร้องเรียน|ติดปัญหา|ยกเลิก|เปลี่ยน)|ส่งของ(?:ให้)?(?:ลูกค้า|ร้าน|ฟาร์ม)|(?:ใบ)?เสนอราคา|ปิดการขาย|(?:ได้|รับ)ออเดอร์|จับปลา|ปล่อยลูกปลา|เก็บเงิน|วางบิล/;
 /** คำที่อาจเป็นเรื่องลูกค้า — ผ่านด่านนี้ก่อนถึงจะถาม AI (ประหยัดโควตา ไม่ส่งแชททั่วไปออกไป) */
 const CUSTOMER_HINT_RE = /ลูกค้า|ฟาร์ม|บ่อ|ร้าน|ตัวแทน|เอเย่น|ดีลเลอร์|เกษตรกร|เจ้าของ|แวะ|เข้าพบ|เยี่ยม|ติดตาม|พื้นที่|โทร|คุยกับ|ราคา|ออเดอร์|สั่ง|ส่งของ|ส่งอาหาร|สูตร|อาหาร|ลูกปลา|ปล่อยปลา|จับปลา|ปลาตาย|ปลาป่วย|fcr|อัตรารอด|เก็บเงิน|วางบิล|ทวง|เครดิต|ตัวอย่าง|ใบเสนอ/i;
 
-/** 'เยี่ยม' = ไปพบลูกค้า · 'ติดตาม' = ติดตามลูกค้าทางอื่น · '' = ไม่ใช่ (ดูจากคำ ไม่ใช้ AI) */
+/** สั่งงาน/เตือนกันในทีม ("ติดตามลูกค้าทุกรายด้วยนะ") — ไม่ใช่รายงาน ให้ AI ตัดสินแทนคำ */
+const TEAM_ORDER_RE = /ด้วยนะ|ด้วย(?:ครับ|ค่ะ|คะ|จ้า)|กันด้วย|ให้หน่อย|ช่วย|อย่าลืม|ฝาก|ทุก(?:ราย|ฟาร์ม|ร้าน|คน|เขต)|ต้อง(?:ไป|โทร|ติดตาม)/;
+
+/** 'เยี่ยม' = ไปพบลูกค้า · 'ติดตาม' = ติดตามลูกค้าทางอื่น · '' = ไม่ใช่/ไม่แน่ใจ (ดูจากคำ ไม่ใช้ AI) */
 function customerReportKind_(text) {
   const t = String(text || '').trim();
-  if (Array.from(t).length < 12 || WHEN_QUESTION.test(t)) return '';
+  if (Array.from(t).length < 15 || WHEN_QUESTION.test(t) || TEAM_ORDER_RE.test(t)) return '';
   if (VISIT_REPORT_RE.test(t)) return 'เยี่ยม';
   if (FOLLOW_REPORT_RE.test(t)) return 'ติดตาม';
   return '';
@@ -7114,14 +7121,86 @@ function saveTeamNote_(ev, note) {
   const appts = (note && note.appts) || [];
   if (appts.length && NOTE_KEEP.indexOf(kind) < 0) kind = 'นัดหมาย';
   // พิมพ์อิสระ: คำชัด ๆ (เข้าพบ… / โทรหาลูกค้า…) → จดเลย · ไม่ชัด แต่มีคำเรื่องลูกค้า → ให้ AI ช่วยดู
-  if (!kind && ev.message.type === 'text') kind = customerReportKind_(text) || aiCustomerReportKind_(text);
+  const free = !kind && ev.message.type === 'text';
+  if (free) kind = customerReportKind_(text) || aiCustomerReportKind_(text);
   if (NOTE_KEEP.indexOf(kind) < 0) return false;
+  const name = lineDisplayName_(source);
   noteSheet_(NOTE_SHEET, NOTE_HEADERS).appendRow([
-    now_(), groupLabel_(id), lineDisplayName_(source), sheetText_(truncate_(text, 5000)),
+    now_(), groupLabel_(id), name, sheetText_(truncate_(text, 5000)),
     kind,
     (note && note.appts || []).map(function (n) { return '#' + n; }).join(' '), id, source.userId || '',
   ]);
+  // ข้อความที่พิมพ์อิสระ (ยังไม่มีใครตอบ) → แจ้งว่าบันทึกแล้ว + ลิงก์โฟลเดอร์บันทึก · NOTE_ACK = off จดเงียบ ๆ
+  if (free && ev.replyToken && noteOn_('NOTE_ACK')) {
+    try { lineReply_(ev.replyToken, noteSavedReply_(kind, name, text)); } catch (e) { console.error('แจ้งบันทึก: ' + (e && e.message || e)); }
+  }
   return true;
+}
+
+/** ลิงก์โฟลเดอร์/ไฟล์ที่เก็บบันทึก: ตั้งด้วย "ตั้งลิงก์บันทึก <ลิงก์>" (NOTE_LINK) · ไม่ตั้ง + มี NOTE_SHEET_ID = ลิงก์ชีทนั้น */
+function noteLink_() {
+  const link = String(prop_('NOTE_LINK', '')).trim();
+  if (/^https:\/\/\S+$/.test(link)) return link;
+  const id = String(prop_('NOTE_SHEET_ID', '')).trim();
+  return id ? 'https://docs.google.com/spreadsheets/d/' + id + '/edit' : '';
+}
+
+/** ตอบหลังจดข้อความที่พิมพ์อิสระ */
+function noteSavedReply_(kind, name, text) {
+  const link = noteLink_();
+  return withQuickReply_([
+    '📒 บันทึก' + (kind === 'ติดตาม' ? 'การติดตามลูกค้า' : kind === 'เยี่ยม' ? 'การเข้าพบลูกค้า' : '') + 'แล้วค่ะ',
+    (NOTE_ICON[kind] || '') + truncate_(String(text).replace(/\s*\n\s*/g, ' '), 80),
+    '👤 ' + name + ' · ' + fmtTime_(now_()),
+    link ? '📂 โฟลเดอร์บันทึก: ' + link : 'ดูที่จดไว้: บันทึกทีม',
+    'ไม่ใช่ พิมพ์: ยกเลิกบันทึก',
+  ].join('\n'), ['บันทึกทีม', 'ยกเลิกบันทึก']);
+}
+
+/** "ยกเลิกบันทึก" — ลบบันทึกล่าสุดของคนพิมพ์ในกลุ่มนี้ (ภายใน 1 ชม.) ที่บอทจดจากข้อความพิมพ์อิสระ */
+function cancelNoteCommand_(ctx) {
+  const source = ctx.source;
+  if (source.type !== 'group' && source.type !== 'room') return null;
+  const sh = noteBook_().getSheetByName(NOTE_SHEET);
+  const chat = chatId_(source);
+  const since = ctx.now.getTime() - 3600 * 1000;
+  if (sh) {
+    const last = sh.getLastRow();
+    const start = Math.max(2, last - 299);
+    if (last >= 2) {
+      const vals = sh.getRange(start, 1, last - start + 1, NOTE_HEADERS.length).getValues();
+      for (let i = vals.length - 1; i >= 0; i--) {
+        const v = vals[i];
+        const at = toDate_(v[0]);
+        if (!at || at.getTime() < since) break;
+        const text = sheetTextBack_(v[3]);
+        if (String(v[6]) !== chat || String(v[7]) !== (source.userId || '') || ['เยี่ยม', 'ติดตาม'].indexOf(String(v[4])) < 0) continue;
+        if (parseVisitText_(text)) continue; // บันทึกเข้าพบด้วยคำสั่ง อยู่ในรายงานการเข้าพบด้วย — ไม่ลบที่นี่
+        sh.deleteRow(start + i);
+        return '🗑️ ลบบันทึกแล้วค่ะ\n' + truncate_(text.replace(/\s*\n\s*/g, ' '), 80);
+      }
+    }
+  }
+  return 'ไม่พบบันทึกที่น้องขุนศึกจดจากข้อความของคุณใน 1 ชั่วโมงนี้ค่ะ';
+}
+
+/** ห้องสั่งการ: "ตั้งลิงก์บันทึก <ลิงก์โฟลเดอร์>" · "ตั้งลิงก์บันทึก ลบ" · ไม่ใส่ = ดูลิงก์ปัจจุบัน */
+function setNoteLinkCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const q = String(argText || '').trim();
+  if (!q) {
+    const link = noteLink_();
+    return link ? '📂 ลิงก์โฟลเดอร์บันทึก:\n' + link + '\nเปลี่ยน: ตั้งลิงก์บันทึก <ลิงก์> · เอาออก: ตั้งลิงก์บันทึก ลบ'
+      : 'ยังไม่ได้ตั้งลิงก์โฟลเดอร์บันทึกค่ะ\nพิมพ์: ตั้งลิงก์บันทึก https://… (ลิงก์โฟลเดอร์ OneDrive/Google Drive)';
+  }
+  if (/^(?:ลบ|ไม่ใช้|ปิด|off)$/i.test(q)) {
+    setProp_('NOTE_LINK', '');
+    return '🗑️ เอาลิงก์โฟลเดอร์บันทึกออกแล้วค่ะ (ข้อความแจ้งจะบอกให้พิมพ์ บันทึกทีม แทน)';
+  }
+  if (!/^https:\/\/\S+$/.test(q)) return 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ';
+  setProp_('NOTE_LINK', q);
+  return '✅ ตั้งลิงก์โฟลเดอร์บันทึกแล้วค่ะ\nข้อความ "บันทึกแล้ว" ในกลุ่มจะมีลิงก์นี้\n' + q +
+    '\n(คนที่เปิดได้ต้องได้รับสิทธิ์โฟลเดอร์นั้นด้วย)';
 }
 
 /** อ่านบันทึกทีมจากท้ายชีท (ใหม่ → เก่า) ทีละก้อน · fn(แถว) คืน false = พอแล้ว */
@@ -7832,7 +7911,7 @@ function notesCommand_(argText, ctx) {
     title: '📒 บันทึกทีม · ' + what,
     lines: [where + ' · ' + (day ? total + ' ข้อความ' + (total > rows.length ? ' (แสดง ' + rows.length + ' ล่าสุด)' : '') : 'พบ ' + total + (total >= 20 ? '+ (ล่าสุด 20)' : '') + ' ข้อความ')],
     body: body,
-    footer: 'จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"\nวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12 · ค้น: บันทึกทีม <คำ>',
+    footer: 'จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"' + (noteLink_() ? '\n📂 ' + noteLink_() : '') + '\nวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12 · ค้น: บันทึกทีม <คำ>',
   }));
 }
 
@@ -8391,7 +8470,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
@@ -9531,6 +9610,12 @@ function runCommand_(p, ctx) {
     case 'notes':
       return notesCommand_(p.argText, ctx);
 
+    case 'cancelnote':
+      return cancelNoteCommand_(ctx);
+
+    case 'notelink':
+      return setNoteLinkCommand_(ctx, p.argText);
+
     case 'notegroups':
       if (!adminAllowed_(ctx)) return null;
       return noteGroupsCard_('');
@@ -9625,6 +9710,7 @@ const HELP_TEXT = [
   '• ยกเลิกนัด 3 · เลื่อนนัด 3 10/12 บ่าย 2',
   '• บันทึกทีม · บันทึกทีม เมื่อวาน · บันทึกทีม 3/12',
   '• บันทึกทีม <คำ> — ค้นการเข้าพบ/นัดที่จดไว้',
+  '• ยกเลิกบันทึก — ลบที่น้องขุนศึกจดผิด (ของตัวเอง ภายใน 1 ชม.)',
   '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
@@ -9679,6 +9765,7 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '📒 บันทึกทีม/นัดหมาย — ในห้องนี้เห็นทุกกลุ่ม',
   '• บันทึกกลุ่ม — กลุ่มไหนจด/ไม่จด',
   '• เปิดบันทึก 2 · ปิดบันทึก 2 (ใส่หลายเลข/ชื่อกลุ่ม/ทุกกลุ่ม)',
+  '• ตั้งลิงก์บันทึก <ลิงก์โฟลเดอร์> — แนบในข้อความ "บันทึกแล้ว"',
   '• ประกาศที่มีวัน/เวลา = จดเป็นนัดของทุกกลุ่ม',
   '• ไฟล์: ชีท "บันทึกทีม" และ "นัดหมาย" ในสเปรดชีตของบอท',
   '',

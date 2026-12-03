@@ -2903,10 +2903,22 @@ test('สมุดบันทึกทีม: พิมพ์อิสระก
   const say = (t) => bot.say(t, { groupId: 'Cmain' });
   let answer = 'FOLLOW';
   bot.setGeminiResponse(() => ({ body: { candidates: [{ content: { parts: [{ text: answer }] } }] } }));
-  // คำชัด → จดเลย ไม่ต้องถาม AI
-  assert.strictEqual(say('โทรหาลูกค้าสมมติฟาร์ม ตกลงสั่ง 2 ตัน'), null, 'จดเงียบ ๆ');
-  assert.strictEqual(say('แวะร้านทดลองมา ของเหลือ 10 กระสอบ'), null);
+  // คำชัด → จดเลย ไม่ต้องถาม AI · ตอบว่าบันทึกแล้ว + ปุ่มดู/ยกเลิก
+  const r1 = replyOf(bot, 'โทรหาลูกค้าสมมติฟาร์ม ตกลงสั่ง 2 ตัน', 'Cmain');
+  assert.strictEqual(r1.t, '📒 บันทึกการติดตามลูกค้าแล้วค่ะ\n📞 โทรหาลูกค้าสมมติฟาร์ม ตกลงสั่ง 2 ตัน\n👤 ผู้ทดสอบ · 09:15\nดูที่จดไว้: บันทึกทีม\nไม่ใช่ พิมพ์: ยกเลิกบันทึก');
+  assert.deepStrictEqual(r1.m.quickReply.items.map((i) => i.action.text), ['บันทึกทีม', 'ยกเลิกบันทึก']);
+  // ห้องสั่งการตั้งลิงก์โฟลเดอร์บันทึก → แนบในข้อความ
+  assert.match(bot.say('ตั้งลิงก์บันทึก', { groupId: 'Cmine' }), /^ยังไม่ได้ตั้งลิงก์โฟลเดอร์บันทึกค่ะ/);
+  assert.strictEqual(bot.say('ตั้งลิงก์บันทึก ftp://x', { groupId: 'Cmine' }), 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ');
+  assert.match(bot.say('ตั้งลิงก์บันทึก https://example.com/Folder/Notes', { groupId: 'Cmine' }), /^✅ ตั้งลิงก์โฟลเดอร์บันทึกแล้วค่ะ/);
+  assert.strictEqual(bot.props.NOTE_LINK, 'https://example.com/Folder/Notes', 'ตัวพิมพ์ใหญ่ในลิงก์ไม่เปลี่ยน');
+  assert.strictEqual(bot.say('ตั้งลิงก์บันทึก https://example.com/x', { groupId: 'Cmain' }), null, 'กลุ่มทั่วไปตั้งไม่ได้');
+  assert.match(say('แวะร้านทดลองมา ของเหลือ 10 กระสอบ'), /^📒 บันทึกการเข้าพบลูกค้าแล้วค่ะ\n🤝 แวะร้านทดลองมา[\s\S]*📂 โฟลเดอร์บันทึก: https:\/\/example\.com\/Folder\/Notes\n/);
   assert.strictEqual(bot.geminiCalls.length, 0);
+  // สั่งงานในทีม ไม่ใช่รายงาน (ไม่มี AI ช่วย = ไม่จด)
+  bot.props.NOTE_AI = 'off';
+  assert.strictEqual(say('ติดตามลูกค้าทุกรายด้วยนะครับ'), null);
+  delete bot.props.NOTE_AI;
   // คำไม่ชัด → AI ดู
   say('เจ๊ร้านทดลองไลน์มาว่าอาหารเหลือน้อยแล้ว จะเอาเพิ่ม');
   assert.strictEqual(bot.geminiCalls.length, 1);
@@ -2934,7 +2946,15 @@ test('สมุดบันทึกทีม: พิมพ์อิสระก
     ['เจ๊ร้านทดลองไลน์มาว่าอาหารเหลือน้อยแล้ว จะเอาเพิ่ม', 'ติดตาม'],
     ['ไปหาเฮียสมมติที่บ่อมา ปลาโตดี กินดีมาก', 'เยี่ยม'],
   ]);
-  assert.match(bot.say('บันทึกทีม', { groupId: 'Cmain' }), /📞 โทรหาลูกค้าสมมติฟาร์ม[\s\S]*🤝 แวะร้านทดลองมา/);
+  assert.match(bot.say('บันทึกทีม', { groupId: 'Cmain' }), /📞 โทรหาลูกค้าสมมติฟาร์ม[\s\S]*🤝 แวะร้านทดลองมา[\s\S]*📂 https:\/\/example\.com\/Folder\/Notes/);
+  // จดผิด → ยกเลิกบันทึก (ของตัวเอง ล่าสุด ภายใน 1 ชม.) · คนอื่นลบไม่ได้
+  assert.strictEqual(bot.sendEvent({ type: 'message', replyToken: 'rt', source: { type: 'group', groupId: 'Cmain', userId: 'Uother' },
+    message: { type: 'text', id: 'x1', text: 'ยกเลิกบันทึก' } }) && bot.msgText(bot.lineCalls[bot.lineCalls.length - 1].body.messages[0]),
+  'ไม่พบบันทึกที่น้องขุนศึกจดจากข้อความของคุณใน 1 ชั่วโมงนี้ค่ะ');
+  assert.strictEqual(say('ยกเลิกบันทึก'), '🗑️ ลบบันทึกแล้วค่ะ\nไปหาเฮียสมมติที่บ่อมา ปลาโตดี กินดีมาก');
+  assert.strictEqual(rows().length, 3);
+  bot.setNow(D(2026, 12, 3, 11, 0));
+  assert.match(say('ยกเลิกบันทึก'), /^ไม่พบบันทึก/, 'เกิน 1 ชม.');
 });
 
 test('นัดหมายจากแชท: จด + ตอบรับ (กลุ่มละครั้ง/2 นาที) · ดู/ยกเลิก/เลื่อน · กลุ่มอื่นไม่เห็น · ห้องสั่งการ/บันทึกเข้าพบ/ประกาศ · ไม่จดคำถาม · กลุ่มที่ไม่เปิดบันทึกไม่จด', () => {
