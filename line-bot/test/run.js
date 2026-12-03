@@ -850,12 +850,18 @@ test('ห้องสั่งการ: ประกาศ / ส่งยอด
   assert.match(bot.say('ส่งวันเกิด', { groupId: 'Cmine' }), /ส่งวันเกิดลูกค้าเข้า 1 กลุ่มแล้วค่ะ/);
   assert.match(bot.pushTexts()[3], /บำรุงการเกษตร/);
 
+  // ส่งแจ้งเตือน = ประกาศ (ไปทุกกลุ่มที่เปิดรับ · @All แท็กทุกคน)
+  assert.match(bot.say('ส่งแจ้งเตือน @All ส่งรายงานภายในวันนี้นะคะ', { groupId: 'Cmine' }), /^✅ ส่งข้อความเข้า 1 กลุ่มแล้วค่ะ\n⭐ /);
+  p = bot.pushes()[4].body;
+  assert.deepStrictEqual([p.to, p.messages[0].type, p.messages[0].text], ['Cmain', 'textV2', '{everyone} ส่งรายงานภายในวันนี้นะคะ']);
+  assert.match(bot.say('ส่งแจ้งเตือน', { groupId: 'Cmine' }), /^พิมพ์ "ประกาศ" หรือ "ส่งแจ้งเตือน" ตามด้วยข้อความ/);
+  assert.strictEqual(bot.say('ส่งแจ้งเตือน ทดสอบ', { groupId: 'Cmain' }), null, 'กลุ่มอื่นพิมพ์ = แชทปกติ');
   // ในกลุ่มหลักหรือกลุ่มอื่น คำเหล่านี้เป็นแชทปกติ บอทเงียบ
   assert.strictEqual(bot.say('ส่งยอด', { groupId: 'Cmain' }), null);
   assert.strictEqual(bot.say('ประกาศ ทดสอบ', { groupId: 'Cmain' }), null);
   assert.match(bot.say('ประกาศ ทดสอบ', { groupId: 'Cstranger' }), /^⛔ ไม่อนุญาต/, 'กลุ่มที่ไม่อนุญาต: แจ้งแล้วออก');
-  assert.strictEqual(bot.pushes().length, 5);
-  assert.match(bot.pushTexts()[4], /^🚨 มีการเพิ่มน้องขุนศึกเข้ากลุ่มที่ไม่ได้รับอนุญาต/, 'แจ้งห้องสั่งการ');
+  assert.strictEqual(bot.pushes().length, 6);
+  assert.match(bot.pushTexts()[5], /^🚨 มีการเพิ่มน้องขุนศึกเข้ากลุ่มที่ไม่ได้รับอนุญาต/, 'แจ้งห้องสั่งการ');
 });
 
 test('ย้ายกลุ่ม: กลุ่มหลักเดิม → กลุ่มอัปโหลด (ยืนยัน) แล้วลงทะเบียนกลุ่มใหญ่', () => {

@@ -9059,6 +9059,11 @@ function buildWeeklyReview_(now) {
 // ---------- Main.gs ----------
 /** Webhook ของ LINE → แปลงคำสั่ง → ตอบกลับ */
 
+/** ห้องสั่งการสั่งบอทพูดทุกกลุ่ม: ประกาศ / พูด / ส่งแจ้งเตือน / แจ้งเตือน / แจ้งทุกกลุ่ม / ส่งทุกกลุ่ม / ส่งประกาศ */
+const ANNOUNCE_WORDS = '(?:ส่ง)?(?:ประกาศ|แจ้งเตือน|แจ้งทุกกลุ่ม)|ส่งทุกกลุ่ม|พูด';
+const ANNOUNCE_RE = new RegExp('^\\s*(' + ANNOUNCE_WORDS + ')\\s+([\\s\\S]+)$');
+const ANNOUNCE_EMPTY_RE = new RegExp('^\\s*(' + ANNOUNCE_WORDS + ')\\s*$');
+
 function doGet() {
   return ContentService.createTextOutput('Sales LINE bot is running');
 }
@@ -9182,9 +9187,9 @@ function handleMessage_(ev, source, registered, note) {
   }
   if (ev.message.type !== 'text') return;
 
-  // ห้องสั่งการ: "ประกาศ <ข้อความ>" → บอทพูดในกลุ่มหลัก (เก็บบรรทัดใหม่ตามที่พิมพ์)
+  // ห้องสั่งการ: "ประกาศ / ส่งแจ้งเตือน <ข้อความ>" → บอทพูดทุกกลุ่มที่เปิดรับ (เก็บบรรทัดใหม่ตามที่พิมพ์ · @All = แท็กทุกคน)
   // (กลุ่มอื่นพิมพ์ "พูด..." เป็นแชทปกติ — ไม่ดักไว้)
-  const announce = String(ev.message.text || '').match(/^\s*(ประกาศ|พูด)\s+([\s\S]+)$/);
+  const announce = String(ev.message.text || '').match(ANNOUNCE_RE);
   if (announce && isControlRoom_(source)) {
     note.kind = 'ประกาศ';
     const sent = broadcast_([reminderMessage_(announce[2].trim())], 'ข้อความ');
@@ -9195,8 +9200,8 @@ function handleMessage_(ev, source, registered, note) {
     lineReply_(ev.replyToken, sent + (ack.length ? '\n\n' + ack.join('\n') : ''));
     return;
   }
-  if (isControlRoom_(source) && /^\s*(ประกาศ|พูด)\s*$/.test(ev.message.text || '')) {
-    lineReply_(ev.replyToken, 'พิมพ์ "ประกาศ" ตามด้วยข้อความนะคะ เช่น\nประกาศ พรุ่งนี้ประชุม 9 โมง @All');
+  if (isControlRoom_(source) && ANNOUNCE_EMPTY_RE.test(ev.message.text || '')) {
+    lineReply_(ev.replyToken, 'พิมพ์ "ประกาศ" หรือ "ส่งแจ้งเตือน" ตามด้วยข้อความนะคะ เช่น\nส่งแจ้งเตือน @All พรุ่งนี้ประชุม 9 โมง');
     return;
   }
 
@@ -9855,7 +9860,7 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '  กลุ่มที่ไม่อนุญาต: น้องขุนศึกแจ้งไม่อนุญาต ออกเอง และแจ้งห้องนี้',
   '',
   '📣 ให้บอทพูดทุกกลุ่ม (กลุ่มหลักก่อน · ยกเว้นกลุ่มที่ปิดไว้)',
-  '• ประกาศ <ข้อความ> (ใส่ @All ได้)',
+  '• ประกาศ / ส่งแจ้งเตือน <ข้อความ> — ส่งทุกกลุ่ม (ใส่ @All = แท็กทุกคน)',
   '• ส่งยอด · ส่งยอด F4 · ส่งวันเกิด · ส่งวิธีบันทึก · ส่งลิงก์',
   '• ส่งราคาปลา — การ์ดราคา + เขตที่ยังไม่กรอก',
   '• เตือนราคาปลา — ข้อความสั้น: เขตไหนยังไม่กรอก ขาดปลาตัวไหน',
