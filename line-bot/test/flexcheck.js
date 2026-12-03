@@ -3,6 +3,9 @@ const SPACING = /^(none|xs|sm|md|lg|xl|xxl|\d+px)$/;
 const PADDING = /^(none|xs|sm|md|lg|xl|xxl|\d+px|\d+%)$/;
 const TEXT_SIZE = /^(xxs|xs|sm|md|lg|xl|xxl|3xl|4xl|5xl|\d+px)$/;
 const COLOR = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
+// ขนาด/ตำแหน่ง: ใช้เลขจำนวนเต็ม px หรือ % (ไม่ใช้ทศนิยมเพื่อความปลอดภัย)
+const LENGTH = /^\d+(px|%)$/;
+const OFFSET = /^(\d+(px|%)|none|xs|sm|md|lg|xl|xxl)$/;
 const KEYS = {
   bubble: ['type', 'size', 'direction', 'header', 'hero', 'body', 'footer', 'styles', 'action'],
   box: ['type', 'layout', 'contents', 'backgroundColor', 'borderColor', 'borderWidth', 'cornerRadius', 'width', 'maxWidth',
@@ -27,7 +30,15 @@ function checkComponent(node, path, parentLayout) {
   if (node.type === 'box') {
     checkKeys(node, 'box', path);
     if (['horizontal', 'vertical', 'baseline'].indexOf(node.layout) < 0) fail(path, 'layout ไม่ถูกต้อง ' + node.layout);
-    if (!Array.isArray(node.contents) || !node.contents.length) fail(path, 'box ต้องมี contents');
+    if (!Array.isArray(node.contents)) fail(path, 'box ต้องมี contents');
+    // กล่องว่างได้เฉพาะที่ใช้วาดรูปทรง/เว้นที่ (มีขนาดหรือสี) — แบบเดียวกับตัวอย่าง Flex Simulator ของ LINE
+    if (!node.contents.length && node.width === undefined && node.height === undefined && node.flex === undefined &&
+      node.backgroundColor === undefined) fail(path, 'box ว่างต้องมีขนาด/สี');
+    ['width', 'height', 'maxWidth', 'maxHeight'].forEach((k) => { if (node[k] !== undefined && !LENGTH.test(node[k])) fail(path, k + ' = ' + node[k]); });
+    ['offsetTop', 'offsetBottom', 'offsetStart', 'offsetEnd'].forEach((k) => { if (node[k] !== undefined && !OFFSET.test(node[k])) fail(path, k + ' = ' + node[k]); });
+    if (node.position !== undefined && ['relative', 'absolute'].indexOf(node.position) < 0) fail(path, 'position = ' + node.position);
+    if (node.alignItems !== undefined && ['flex-start', 'center', 'flex-end'].indexOf(node.alignItems) < 0) fail(path, 'alignItems');
+    if (node.justifyContent !== undefined && ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'].indexOf(node.justifyContent) < 0) fail(path, 'justifyContent');
     ['spacing', 'margin'].forEach((k) => { if (node[k] !== undefined && !SPACING.test(node[k])) fail(path, k + ' = ' + node[k]); });
     ['paddingAll', 'paddingTop', 'paddingBottom', 'paddingStart', 'paddingEnd'].forEach((k) => {
       if (node[k] !== undefined && !PADDING.test(node[k])) fail(path, k + ' = ' + node[k]);

@@ -1390,6 +1390,14 @@ test('เขตของบันทึกเข้าพบ: พิมพ์ร
   assert.match(bot.say('วิธีบันทึก', { groupId: 'Cmain' }), /ต้องใส่เขตไหม\?[\s\S]*เข้าพบ F3 ร้านกุ้งทอง/);
 });
 
+/** ทุกข้อความที่บอทตอบ (array ของ message) */
+function replyMsgs(bot, text, groupId) {
+  const n0 = bot.lineCalls.length;
+  bot.say(text, { groupId: groupId || 'Cmain' });
+  const call = bot.lineCalls.slice(n0).find((c) => c.url.endsWith('/reply'));
+  return call ? call.body.messages : [];
+}
+
 function replyOf(bot, text, groupId) {
   const n0 = bot.lineCalls.length;
   const t = bot.say(text, { groupId: groupId || 'Cmain' });
@@ -2497,17 +2505,21 @@ test('ราคาย้อนหลัง: ราคาปลา ย้อน�
   assert.strictEqual(say('ราคาปลาย้อนหลัง'), ov);
   assert.match(say('ราคาปลา ย้อนหลัง 2 เดือน'), /ต\.ค\. 69 · 4 · F1 F4 F5 · 20\nก่อนหน้านี้อีก 2 เดือน \(ตั้งแต่ พ\.ย\. 68\)/);
 
-  // แนวโน้มรายเดือน: แยกเขต · ไซส์ × 4 เดือนล่าสุดที่มีราคา · ▲▼ เทียบเดือนก่อนหน้า
-  const tr = say('ราคาปลานิล ย้อนหลัง');
+  // แนวโน้มรายเดือน: กราฟนำหน้า แล้วตารางแยกเขต · ไซส์ × 4 เดือนล่าสุดที่มีราคา · ▲▼ เทียบเดือนก่อนหน้า
+  const trAll = say('ราคาปลานิล ย้อนหลัง');
+  const trM = replyMsgs(bot, 'ราคาปลานิล ย้อนหลัง');
+  assert.strictEqual(trM.length, 2, 'กราฟ + ตาราง');
+  assert.match(bot.msgText(trM[0]), /^📈 กราฟราคาปลานิล\n/);
+  const tr = bot.msgText(trM[1]);
   assert.match(tr, /^📈 ราคาปลานิล · ย้อนหลัง\nราคาสุดท้ายของแต่ละเดือน · 4 เดือนล่าสุดที่มีราคา · บาท\/กก\.\nข้อมูลถึง ส\.4 พ\.ย\. 69/);
   assert.match(tr, /📍 F1 เหนือ\n📅 ล่าสุด ส\.4 พ\.ย\. 69 · มีราคา 3 เดือน\nขนาด · ก\.ย\.69 · ต\.ค\.69 · พ\.ย\.69\n600-700 g · 56 · 57▲ · 58▲\n700-800 g · 58 · 59▲ · 60▲/);
   assert.match(tr, /📍 F4 กลาง\n📅 ล่าสุด ส\.4 พ\.ย\. 69 · มีราคา 4 เดือน\nขนาด · พ\.ย\.68 · ก\.ย\.69 · ต\.ค\.69 · พ\.ย\.69\n600-700 g · 52 · 57▲ · 56▼ · 55▼\n700-800 g · - · 59 · 58▼ · 57▼/);
   assert.match(tr, /ไซส์เดียว 12 เดือน: ราคาปลานิล 600-700 ย้อนหลัง/);
-  assert.strictEqual(say('ราคาปลานิลย้อนหลัง'), tr);
-  assert.strictEqual(say('ราคา ปลานิล ประวัติ'), tr);
+  for (const q of ['ราคาปลานิลย้อนหลัง', 'ราคา ปลานิล ประวัติ', 'กราฟปลานิล', 'กราฟราคาปลานิล', 'ราคาปลานิล กราฟ', 'ราคาปลาย้อนหลัง ปลานิล',
+    'ราคาย้อนหลังปลานิล', 'ราคาปลา ย้อนหลัง นิล']) assert.strictEqual(say(q), trAll, q);
   // รายสัปดาห์ + เขตเดียว
   const wk = say('ราคาปลานิล F4 รายสัปดาห์');
-  assert.match(wk, /^📈 ราคาปลานิล F4 กลาง · รายสัปดาห์/);
+  assert.match(wk, /^📈 กราฟราคาปลานิล · F4 กลาง\nบาท\/กก\. · ราคาสุดท้ายของแต่ละสัปดาห์\n6 สัปดาห์ล่าสุดที่มีราคา[\s\S]*\n📈 ราคาปลานิล F4 กลาง · รายสัปดาห์/);
   assert.match(wk, /มีราคา 9 สัปดาห์ \(ตั้งแต่ ส\.1 พ\.ย\. 68\)\nขนาด · ส\.1 พ\.ย\. · ส\.2 พ\.ย\. · ส\.3 พ\.ย\. · ส\.4 พ\.ย\.\n600-700 g · 55▼ · 55 · 55 · 55/);
   assert.strictEqual(say('ราคาปลานิลF4รายสัปดาห์'), wk);
   // ทุกปลาในเขต
@@ -2519,9 +2531,10 @@ test('ราคาย้อนหลัง: ราคาปลา ย้อน�
 
   // ไซส์เดียว: เดือน × เขต (ล่าสุดบนสุด)
   const sz = say('ราคาปลานิล 600-700 ย้อนหลัง');
-  assert.match(sz, /^📈 ปลานิล 600-700 g\n[^\n]*\nข้อมูลถึง ส\.4 พ\.ย\. 69\n\nเดือน · F1 · F4\nพ\.ย\. 69 · 58▲ · 55▼\nต\.ค\. 69 · 57▲ · 56▼\nก\.ย\. 69 · 56 · 57▲\nพ\.ย\. 68 · - · 52/);
-  assert.match(say('ราคาปลานิล 600-700 F4 รายสัปดาห์'), /^📈 ปลานิล 600-700 g F4 กลาง[\s\S]*สัปดาห์ · F4\nส\.4 พ\.ย\. 69 · 55/);
-  assert.match(say('ราคากบ 3ตัว ย้อนหลัง'), /^📈 กบ 3 p\/kg[\s\S]*พ\.ย\. 69 · 62▲/);
+  assert.match(sz, /^📈 กราฟราคาปลานิล\nไซส์ 600-700 g · บาท\/กก\./);
+  assert.match(sz, /\n📈 ปลานิล 600-700 g\n[^\n]*\nข้อมูลถึง ส\.4 พ\.ย\. 69\n\nเดือน · F1 · F4\nพ\.ย\. 69 · 58▲ · 55▼\nต\.ค\. 69 · 57▲ · 56▼\nก\.ย\. 69 · 56 · 57▲\nพ\.ย\. 68 · - · 52/);
+  assert.match(say('ราคาปลานิล 600-700 F4 รายสัปดาห์'), /^📈 กราฟราคาปลานิล · F4 กลาง\nไซส์ 600-700 g[\s\S]*\n📈 ปลานิล 600-700 g F4 กลาง[\s\S]*สัปดาห์ · F4\nส\.4 พ\.ย\. 69 · 55/);
+  assert.match(say('ราคากบ 3ตัว ย้อนหลัง'), /^📈 กราฟราคากบ\nไซส์ 3 p\/kg[\s\S]*\n📈 กบ 3 p\/kg[\s\S]*พ\.ย\. 69 · 62▲/);
   assert.match(say('ราคาปลานิล 650 ย้อนหลัง'), /^ไม่รู้จักไซส์ "650" ค่ะ\nไซส์ปลานิล: 400-500 · 500-600/);
 
   // ราคา ณ เดือน: ราคาสุดท้ายของเดือน · ▲▼ เทียบราคาก่อนเดือนนั้น (ไม่ใช่สัปดาห์ก่อนในเดือนเดียวกัน)
@@ -2558,6 +2571,173 @@ test('ราคาย้อนหลัง: ราคาปลา ย้อน�
   const nil = ai.fishPricesLast3Months.find((x) => x.fish === 'ปลานิล' && x.zone === 'F4 กลาง' && x.month === 'พ.ย. 69');
   assert.strictEqual(nil.bahtPerKg, '600-700 g 55, 700-800 g 57, 800-900 g 59');
   assert.ok(!ai.fishPricesLast3Months.some((x) => x.month === 'ธ.ค. 69' && x.fish === 'กบ'));
+});
+
+/** ชิ้นส่วนกราฟแท่งในการ์ด: กลุ่มแท่งของแต่ละรอบ (สี · ความสูง · ตัวเลขบนแท่ง) · ตัวเลขแกนตั้ง · ชื่อรอบใต้กราฟ */
+function chartParts(msg) {
+  const axis = [];
+  let plot = null;
+  let labels = null;
+  const walk = (n) => {
+    if (!n || typeof n !== 'object') return;
+    if (n.type === 'box' && n.position === 'absolute') {
+      if (n.contents.length && n.contents[0].type === 'text') axis.push(n.contents[0].text);
+      return;
+    }
+    if (n.type === 'box' && n.flex === 11 && n.layout === 'horizontal') {
+      if (n.height) plot = n;
+      else labels = n.contents.map((c) => c.text || '');
+      return;
+    }
+    (n.contents || []).forEach(walk);
+  };
+  walk(msg.contents.body);
+  const px = (v) => Number(String(v).replace('px', ''));
+  // กลุ่มละรอบ: ช่องที่ i = สีที่ i (ไม่มีราคา = ช่องว่างไม่มีสี ให้แท่งอื่นอยู่ที่เดิม)
+  const groups = plot.contents.filter((g) => g.position !== 'absolute').map((g) => g.contents.map((b) => {
+    const bar = b.contents.length ? b.contents[b.contents.length - 1] : b;
+    if (!bar.backgroundColor) return null;
+    return { color: bar.backgroundColor, h: px(bar.height), w: px(bar.width), value: b.contents.length ? b.contents[0].text : null };
+  }));
+  const grid = plot.contents.filter((g) => g.position === 'absolute');
+  const series = groups[0].map((x, i) => {
+    const bars = groups.map((g) => g[i]);
+    return { color: (bars.find(Boolean) || {}).color, h: bars.map((b) => (b ? b.h : null)), values: bars.map((b) => (b ? b.value : null)) };
+  });
+  return { groups, grid, series, axis, labels, plotHeight: px(plot.height) };
+}
+
+/** แท่งเริ่มจาก 0 · สูงตามราคาจริง (ต่างกันไม่เกิน 1px จากการปัดเศษ) */
+function assertBarsMatch(c, prices) {
+  const top = Number(c.axis[c.axis.length - 1]);
+  const full = Math.max(...c.series.flatMap((s) => s.h.filter((h) => h !== null)));
+  const maxPrice = Math.max(...prices.flat().filter((v) => v !== null));
+  c.series.forEach((s, i) => s.h.forEach((h, k) => {
+    const v = prices[i][k];
+    assert.strictEqual(h === null, v === null, 'สี ' + i + ' รอบ ' + k);
+    if (v !== null) assert.ok(Math.abs(h - v / maxPrice * full) <= 1.5, 'สี ' + i + ' รอบ ' + k + ': ' + h + 'px สำหรับ ' + v);
+  }));
+  assert.strictEqual(c.axis[0], '0', 'แกนตั้งเริ่มที่ 0');
+  assert.ok(top >= maxPrice && full <= c.plotHeight, 'แท่งสูงสุดไม่ล้นกราฟ');
+}
+
+test('กราฟราคาปลา: ราคา<ปลา> ย้อนหลัง = กราฟแท่ง (วาดในการ์ด ไม่ใช้รูปภายนอก) + ตาราง · สีละเขต/ไซส์ · ปุ่มเลือกไซส์ · รายสัปดาห์ · พิมพ์ชื่อปลาตามหลังได้', () => {
+  const bot = createBot({ now: D(2026, 12, 3, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x' } });
+  bot.sendFile('Fish_Price_Record.xlsx', priceHistFile(), { groupId: 'Cmine' });
+  const BLUE = '#2563EB';
+  const PINK = '#DB2777';
+
+  // ไม่ระบุไซส์ → ไซส์ที่มีราคาครบสุด (600-700) · สีละเขต: F1 สีน้ำเงิน · F4 สีชมพู (ทุกกราฟใช้สีเดิม)
+  const msgs = replyMsgs(bot, 'ราคาปลานิล ย้อนหลัง');
+  const chart = msgs[0];
+  assert.strictEqual(chart.type, 'flex');
+  assert.strictEqual(chart.altText, '📈 กราฟราคาปลานิล ไซส์ 600-700 g (บาท/กก.)');
+  const c = chartParts(chart);
+  assert.deepStrictEqual(c.labels, ['พ.ย.\n68', 'ก.ย.\n69', 'ต.ค.', 'พ.ย.']);
+  assert.deepStrictEqual(c.axis, ['0', '20', '40', '60']);
+  assert.deepStrictEqual(c.series.map((s) => s.color), [BLUE, PINK]);
+  // F1 ไม่มีราคา พ.ย.68 = ช่องว่าง · F4: 52 57 56 55 · F1: 56 57 58
+  assertBarsMatch(c, [[null, 56, 57, 58], [52, 57, 56, 55]]);
+  assert.ok(c.groups.every((g) => g.length === 2), 'ทุกรอบมี 2 ช่อง (แท่งไม่เลื่อนตำแหน่ง)');
+  assert.ok(c.series[1].h[1] > c.series[1].h[2] && c.series[1].h[2] > c.series[1].h[3] && c.series[1].h[3] > c.series[1].h[0], 'ราคาสูง = แท่งสูง');
+  assert.ok(c.series.every((s) => s.values.every((v) => v === null)), 'หลายสี = ไม่มีตัวเลขบนแท่ง (ดูที่คำอธิบายสี)');
+  assert.ok(c.grid.length === 4 && c.grid.every((g) => g.width === '100%'), 'เส้นตารางตามค่าแกนตั้ง');
+  const text = bot.msgText(chart);
+  assert.match(text, /^📈 กราฟราคาปลานิล\nไซส์ 600-700 g · บาท\/กก\. · ราคาสุดท้ายของแต่ละเดือน\n4 เดือนล่าสุดที่มีราคา · ถึง ส\.4 พ\.ย\. 69/);
+  assert.match(text, /สีตามเขต · ราคาล่าสุด \(▲▼ เทียบเดือนก่อนหน้า\)\nF1 เหนือ · 58 ▲1\nF4 กลาง · 55 ▼1/);
+  assert.match(text, /ไซส์อื่น: กดปุ่มด้านล่าง\nเขตเดียว แยกสีตามไซส์: ราคาปลานิล F4 ย้อนหลัง$/);
+  // สี่เหลี่ยมสีในคำอธิบาย = สีแท่ง
+  const sw = [];
+  JSON.stringify(chart.contents.body, (k, v) => { if (v && v.width === '12px' && v.height === '12px') sw.push(v.backgroundColor); return v; });
+  assert.deepStrictEqual(sw, [BLUE, PINK]);
+  // ปุ่มอยู่ใต้ข้อความสุดท้าย: รายสัปดาห์ + เลือกไซส์
+  const qr = msgs[msgs.length - 1].quickReply.items.map((i) => [i.action.label, i.action.text]);
+  assert.deepStrictEqual(qr, [['📅 รายสัปดาห์', 'ราคาปลานิล รายสัปดาห์'], ['📈 600-700', 'ราคาปลานิล 600-700 ย้อนหลัง'],
+    ['📈 700-800', 'ราคาปลานิล 700-800 ย้อนหลัง'], ['📈 800-900', 'ราคาปลานิล 800-900 ย้อนหลัง']]);
+  assert.ok(!msgs[0].quickReply);
+
+  // กดเลือกไซส์ → กราฟไซส์นั้น + ตารางไซส์เดียว · มีปุ่มกลับไปทุกไซส์
+  const s7 = replyMsgs(bot, 'ราคาปลานิล 700-800 ย้อนหลัง');
+  assert.strictEqual(s7[0].altText, '📈 กราฟราคาปลานิล ไซส์ 700-800 g (บาท/กก.)');
+  assert.match(bot.msgText(s7[1]), /^📈 ปลานิล 700-800 g\n/);
+  assert.deepStrictEqual(s7[1].quickReply.items.map((i) => i.action.text),
+    ['ราคาปลานิล ย้อนหลัง', 'ราคาปลานิล 700-800 รายสัปดาห์', 'ราคาปลานิล 600-700 ย้อนหลัง', 'ราคาปลานิล 800-900 ย้อนหลัง']);
+
+  // ไซส์เดียว เขตเดียว → แท่งสีเดียว มีตัวเลขบนแท่ง
+  const one4 = chartParts(replyMsgs(bot, 'ราคาปลานิล 600-700 F4 ย้อนหลัง')[0]);
+  assert.strictEqual(one4.series.length, 1);
+  assert.deepStrictEqual(one4.series[0].values, ['52', '57', '56', '55']);
+  assertBarsMatch(one4, [[52, 57, 56, 55]]);
+
+  // เขตเดียว → สีละไซส์
+  const z4 = replyMsgs(bot, 'ราคาปลานิล F4 ย้อนหลัง');
+  const zt = bot.msgText(z4[0]);
+  assert.match(zt, /^📈 กราฟราคาปลานิล · F4 กลาง\nบาท\/กก\./);
+  assert.match(zt, /สีตามไซส์ · ราคาล่าสุด \(▲▼ เทียบเดือนก่อนหน้า\)\n600-700 g · 55 ▼1\n700-800 g · 57 ▼1\n800-900 g · 59 ▼1/);
+  assert.match(zt, /ทุกเขต: ราคาปลานิล ย้อนหลัง$/);
+  assert.deepStrictEqual(chartParts(z4[0]).series.map((s) => s.color), [BLUE, '#EA580C', '#0891B2']);
+  assert.deepStrictEqual(z4[z4.length - 1].quickReply.items.map((i) => i.action.text).slice(0, 2), ['ราคาปลานิล F4 รายสัปดาห์', 'ราคาปลานิล 600-700 F4 ย้อนหลัง']);
+
+  // รายสัปดาห์: 2 สี = 8 สัปดาห์ล่าสุด · ชื่อเดือนใต้สัปดาห์แรกของเดือน
+  const w = chartParts(replyMsgs(bot, 'ราคาปลานิล รายสัปดาห์')[0]);
+  assert.deepStrictEqual(w.labels, ['ส.1\nก.ย.', 'ส.3', 'ส.2\nต.ค.', 'ส.4', 'ส.1\nพ.ย.', 'ส.2', 'ส.3', 'ส.4']);
+  // สีเดียว = 12 สัปดาห์ · ข้ามปีใส่ปี
+  const w4 = chartParts(replyMsgs(bot, 'ราคาปลานิล 600-700 F4 รายสัปดาห์')[0]);
+  assert.deepStrictEqual(w4.labels, ['ส.1\nพ.ย.68', 'ส.1\nก.ย.69', 'ส.3', 'ส.2\nต.ค.', 'ส.4', 'ส.1\nพ.ย.', 'ส.2', 'ส.3', 'ส.4']);
+
+  // ราคามีไม่ถึง 3 เดือน → กราฟใช้รายสัปดาห์ให้เห็นแนวโน้ม
+  assert.match(bot.msgText(replyMsgs(bot, 'ราคากบ ต.ค. ย้อนหลัง')[0]), /^📈 กราฟราคากบ\nไซส์ 3 p\/kg · บาท\/กก\. · ราคาสุดท้ายของแต่ละสัปดาห์\n4 สัปดาห์ล่าสุดที่มีราคา · ถึง ส\.4 ต\.ค\. 69 \(ราคามีไม่ถึง 3 เดือน จึงแสดงรายสัปดาห์\)/);
+  // มีราคารอบเดียว → ไม่มีกราฟ (ตารางอย่างเดียว ไม่มีปุ่ม)
+  const one = replyMsgs(bot, 'ราคาปลานิล F4 พ.ย. 68 ย้อนหลัง');
+  assert.strictEqual(one.length, 1);
+  assert.match(bot.msgText(one[0]), /^📈 ราคาปลานิล F4 กลาง · ย้อนหลัง/);
+  assert.ok(!one[0].quickReply);
+  // ปลากะพง = กราฟปลาเป็น + ปลาตาย แล้วตาราง
+  const sb = replyMsgs(bot, 'กราฟ ปลากะพง');
+  assert.deepStrictEqual(sb.slice(0, 2).map((m) => m.altText), ['📈 กราฟราคาปลากะพงเป็น ไซส์ 400-500 g (บาท/กก.)', '📈 กราฟราคาปลากะพงตาย ไซส์ 400-500 g (บาท/กก.)']);
+  assert.match(bot.msgText(sb[2]), /^📈 ราคาปลากะพง · ย้อนหลัง/);
+  // ทุกปลาในเขต / ภาพรวม = ไม่มีกราฟ (ปลาต่างชนิดเทียบกันไม่ได้)
+  assert.strictEqual(replyMsgs(bot, 'ราคาปลา F5 ย้อนหลัง')[0].altText.indexOf('กราฟ'), -1);
+  assert.match(bot.say('ราคาปลา ย้อนหลัง', { groupId: 'Cmain' }), /กดปุ่มด้านล่าง = กราฟราคา/);
+  // แชทปกติที่มีคำว่ากราฟ/ย้อนหลัง ไม่ตอบ
+  for (const q of ['กราฟยอดขาย', 'ราคาย้อนหลังแพงมาก', 'ราคาปลา ย้อนหลังไปดูหน่อย']) assert.strictEqual(bot.say(q, { groupId: 'Cmain' }), null, q);
+  // LINE ไม่รับการ์ด → ข้อความธรรมดา (ราคาล่าสุดแต่ละสี) ไม่ error
+  bot.setRejectFlex(true);
+  assert.match(bot.say('ราคาปลานิล ย้อนหลัง', { groupId: 'Cmain' }), /F1 เหนือ · 58 ▲1/);
+});
+
+test('กราฟราคาปลา: ข้อมูลเยอะ (5 เขต × 14 เดือน) → 6 เดือนล่าสุด แท่งไม่เบียด · สีเดียว 12 เดือน มีตัวเลขบนแท่ง ชื่อเดือนเว้นเดือน · ไม่เกินขนาดการ์ด', () => {
+  const rows = [PRICE_HEAD];
+  const zones = ['North', 'Northeast', 'East', 'Central', 'South'];
+  const price = (i, j) => 50 + ((i * 7 + j * 3) % 13);
+  for (let i = 0; i < 14; i++) {
+    const y = 2025 + Math.floor((i + 9) / 12);
+    const m = (i + 9) % 12 + 1;
+    zones.forEach((z, j) => rows.push(priceRow('Tilapia', y, m, z, '600-700 g', 4, price(i, j))));
+  }
+  const bot = createBot({ now: D(2026, 12, 3, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x' } });
+  bot.sendFile('Fish_Price_Record.xlsx', { sheets: [[['']], rows] }, { groupId: 'Cmine' });
+  const size = (m) => Buffer.byteLength(JSON.stringify(m.contents));
+
+  // 5 สี (5 เขต) → 6 เดือนล่าสุด · แท่งกว้างพอเห็น
+  const m = replyMsgs(bot, 'ราคาปลานิล ย้อนหลัง')[0];
+  assert.strictEqual(m.type, 'flex', 'ยังเป็นการ์ด ไม่ถูกตัดเป็นข้อความ');
+  assert.ok(size(m) < 25000, size(m) + ' bytes');
+  const c = chartParts(m);
+  assert.deepStrictEqual(c.labels, ['มิ.ย.\n69', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.']);
+  assert.deepStrictEqual(c.series.map((s) => s.color), ['#2563EB', '#EA580C', '#0891B2', '#DB2777', '#7C3AED']);
+  assertBarsMatch(c, zones.map((z, j) => [8, 9, 10, 11, 12, 13].map((i) => price(i, j))));
+  assert.ok(c.groups.flat().every((b) => b.w >= 5), 'แท่งกว้างอย่างน้อย 5px');
+  assert.match(bot.msgText(m), /6 เดือนล่าสุดที่มีราคา · ถึง ส\.4 พ\.ย\. 69/);
+
+  // สีเดียว → 12 เดือน · ตัวเลขบนทุกแท่ง · ชื่อเดือนเว้นเดือน นับจากเดือนล่าสุด
+  const one = replyMsgs(bot, 'ราคาปลานิล 600-700 F4 ย้อนหลัง')[0];
+  assert.ok(size(one) < 25000, size(one) + ' bytes');
+  const o = chartParts(one);
+  assert.strictEqual(o.labels.length, 12);
+  assert.deepStrictEqual(o.labels.filter(Boolean), ['ม.ค.\n69', 'มี.ค.', 'พ.ค.', 'ก.ค.', 'ก.ย.', 'พ.ย.']);
+  assert.deepStrictEqual(o.series[0].values, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((i) => String(price(i, 3))));
+  assert.match(bot.msgText(one), /12 เดือนล่าสุดที่มีราคา/);
 });
 
 test('ใครแอดบอท: จดคนแอด/ทัก/บล็อก · ห้องสั่งการดูรายชื่อ + จำนวนเพื่อนจาก LINE · กลุ่มอื่นเงียบ', () => {
