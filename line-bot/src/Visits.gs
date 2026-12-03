@@ -453,10 +453,26 @@ function setTeamLinkCommand_(ctx, argText) {
   }).concat([(TEAM_LINKS.length + 1) + '. 📒 โฟลเดอร์บันทึก — ' + (noteLink_() ? '✅ ตั้งแล้ว' : 'ยังไม่ได้ตั้ง')]);
   const how = 'ตั้ง: ตั้งลิงก์ <ชื่อไฟล์> <ลิงก์>\nชื่อไฟล์: เข้าพบ · ผลการเลี้ยง · ลูกปลา · กำหนดการ · บันทึก\nเอาออก: ตั้งลิงก์ <ชื่อไฟล์> ลบ';
   if (!q) return '🔗 ลิงก์ไฟล์ทีม\n' + list.join('\n') + '\n\n' + how;
-  const m = q.match(/^(\S+?)\s*(https:\/\/\S+|ลบ|ไม่ใช้)$/i) || q.match(/^(.+?)\s+(\S+)$/);
-  if (!m) return how;
-  const which = m[1].trim();
-  const value = m[2].trim();
+  // แยกเป็นคู่ <ชื่อไฟล์> <ลิงก์|ลบ> — พิมพ์หลายบรรทัด/หลายไฟล์ในข้อความเดียวได้
+  const pairs = [];
+  let name = [];
+  q.split(/\s+/).forEach(function (tk) {
+    if (ALIAS_TO_CMD[tk.toLowerCase()] === 'setlink') return;
+    if (/^(?:https?:\/\/|www\.)/i.test(tk) || /^(?:ลบ|ไม่ใช้)$/.test(tk)) {
+      pairs.push({ which: name.join(' '), value: tk });
+      name = [];
+    } else {
+      name.push(tk);
+    }
+  });
+  if (!pairs.length || name.length || pairs.some(function (x) { return !x.which; })) return how;
+  if (pairs.length === 1) return setOneTeamLink_(ctx, pairs[0].which, pairs[0].value, how);
+  return pairs.map(function (x) { return setOneTeamLink_(ctx, x.which, x.value, how).split('\n')[0]; })
+    .concat(['', 'ทุกกลุ่มพิมพ์ ลิงก์ หรือชื่อไฟล์ เพื่อเปิดไฟล์ได้เลย'])
+    .concat(dupLinkWarning_()).join('\n').trim();
+}
+
+function setOneTeamLink_(ctx, which, value, how) {
   if (/^(?:บันทึก|โฟลเดอร์|folder|note)/i.test(which)) return setNoteLinkCommand_(ctx, value);
   const item = TEAM_LINKS.find(function (l) { return l.words.test(which); });
   if (!item) return 'ไม่รู้จักไฟล์ "' + which + '" ค่ะ\n' + how;
@@ -464,9 +480,23 @@ function setTeamLinkCommand_(ctx, argText) {
     setProp_(item.prop, '');
     return '🗑️ เอาลิงก์ "' + item.label + '" ออกแล้วค่ะ';
   }
-  if (!/^https:\/\/\S+$/i.test(value) || !safeLink_(value)) return 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ';
+  if (!/^https:\/\/\S+$/i.test(value) || !safeLink_(value)) return 'ลิงก์ "' + item.label + '" ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ';
   setProp_(item.prop, value);
-  return '✅ ตั้งลิงก์ "' + item.label + '" แล้วค่ะ\nทุกกลุ่มพิมพ์ ' + item.cmd + ' หรือ ลิงก์ เพื่อเปิดไฟล์ได้เลย\n(คนที่เปิดได้ต้องมีสิทธิ์ไฟล์นั้นด้วย)';
+  return ['✅ ตั้งลิงก์ "' + item.label + '" แล้วค่ะ\nทุกกลุ่มพิมพ์ ' + item.cmd + ' หรือ ลิงก์ เพื่อเปิดไฟล์ได้เลย\n(คนที่เปิดได้ต้องมีสิทธิ์ไฟล์นั้นด้วย)']
+    .concat(dupLinkWarning_()).join('\n');
+}
+
+/** เตือนเมื่อสองไฟล์ใช้ลิงก์เดียวกัน (มักคัดลอกลิงก์ผิดไฟล์) */
+function dupLinkWarning_() {
+  const seen = {};
+  const dups = [];
+  TEAM_LINKS.forEach(function (l) {
+    const u = String(prop_(l.prop, '') || '').trim();
+    if (!u) return;
+    if (seen[u]) dups.push('"' + seen[u] + '" กับ "' + l.label + '"');
+    else seen[u] = l.label;
+  });
+  return dups.length ? ['', '⚠️ ' + dups.join(', ') + ' ใช้ลิงก์เดียวกัน — ตรวจว่าคัดลอกลิงก์ถูกไฟล์ไหมคะ'] : [];
 }
 
 /** ลิงก์จาก Script Property ของแต่ละไฟล์ (รองรับ FORM_LINKS แบบเดิม "ชื่อ | รายละเอียด | ลิงก์ ;; …") */
