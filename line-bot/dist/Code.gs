@@ -725,7 +725,7 @@ function flexToText_(node) {
   }
   if (node.type === 'text') return node.text || '';
   if (node.type === 'button') return node.action ? '▸ ' + node.action.label + '\n' + node.action.uri : '';
-  if (node.type !== 'box') return '';
+  if (node.type !== 'box' || node.position === 'absolute') return '';
   if (node.layout === 'vertical') {
     const out = [];
     node.contents.forEach(function (c) {
@@ -743,6 +743,98 @@ function flexToText_(node) {
     out.push(cells.map(function (c) { return c[i] || ''; }).filter(Boolean).join(' · '));
   }
   return out.join('\n');
+}
+
+// ---------------------------------------------------------------- กราฟแท่ง
+
+/** สีกราฟ (เขต/ไซส์) — ตัดกันชัด อ่านง่ายบนพื้นขาว */
+const FX_SERIES = ['#2563EB', '#EA580C', '#0891B2', '#DB2777', '#7C3AED', '#65A30D'];
+
+/** ค่าบนแกนตั้ง: ตัวเลขกลม ๆ 3–6 ค่า ครอบช่วง min–max */
+function fxNiceTicks_(min, max) {
+  let lo = min;
+  let hi = max;
+  if (hi - lo < 1e-9) { lo -= Math.max(1, Math.abs(lo) * 0.05); hi += Math.max(1, Math.abs(hi) * 0.05); }
+  const raw = (hi - lo) / 4;
+  const mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+  const step = [1, 2, 2.5, 5, 10].map(function (m) { return m * mag; }).filter(function (x) { return x >= raw; })[0];
+  let start = Math.floor(lo / step + 1e-9) * step;
+  if (start < 0 && min >= 0) start = 0;
+  const end = Math.ceil(hi / step - 1e-9) * step;
+  const out = [];
+  for (let t = start; t <= end + step / 2; t += step) out.push(Math.round(t * 1000) / 1000);
+  return out.length > 1 ? out : [start, start + step];
+}
+
+/** เส้นตาราง/เส้นฐาน: กล่องทึบวางตำแหน่งแน่นอนในพื้นที่กราฟ (ซ้าย/กว้างเป็น % · บน/สูงเป็น px) */
+function fxShape_(left, width, top, height, color) {
+  return { type: 'box', layout: 'vertical', contents: [], position: 'absolute',
+    offsetTop: Math.round(top) + 'px', offsetStart: Math.round(left) + '%', width: width, height: Math.round(height) + 'px', backgroundColor: color };
+}
+
+/**
+ * กราฟแท่งในการ์ด LINE — วาดด้วยกล่อง Flex ล้วน ไม่ใช้รูปหรือเว็บภายนอก (ข้อมูลไม่ออกนอก LINE)
+ * แต่ละรอบ = กลุ่มแท่ง สีละชุดข้อมูล · แท่งเริ่มจาก 0 · มีชุดเดียว = มีตัวเลขบนแท่ง
+ * labels: ชื่อรอบใต้กราฟ เก่า → ใหม่ (ขึ้นบรรทัดใหม่ด้วย \n ได้ · '' = เว้นว่าง) · series: [{ color, values: [ตัวเลข | null] }]
+ * o: { height (px), fmt (ตัวเลขบนแท่ง/แกน), margin }
+ */
+function fxBarChart_(labels, series, o) {
+  const opt = o || {};
+  const H = opt.height || 140;
+  const n = labels.length;
+  const m = series.length;
+  const ok = function (v) { return v !== null && v !== undefined && !isNaN(v); };
+  const all = [];
+  series.forEach(function (s) { s.values.forEach(function (v) { if (ok(v)) all.push(v); }); });
+  if (!n || !all.length) return null;
+  const fmt = opt.fmt || function (v) { return fmtNum_(v, Math.round(v) === v ? 0 : 1); };
+  const showVal = m === 1;
+  const ticks = fxNiceTicks_(0, Math.max.apply(null, all));
+  const hi = ticks[ticks.length - 1];
+  const room = H - 6 - (showVal ? 14 : 0); // เว้นที่ด้านบนให้ตัวเลขบนแท่ง
+  const h = function (v) { return Math.max(1, Math.round(v / hi * room)); };
+  // ความกว้างแท่ง (px): กราฟบนมือถือกว้างราว 230px
+  const barW = Math.max(4, Math.min(showVal ? 22 : 16, Math.floor(230 / n * 0.72 / m)));
+  const grid = ticks.map(function (t) { return fxShape_(0, '100%', H - h(t), 1, t === 0 ? '#D1D5DB' : FX.line); });
+  const groups = labels.map(function (l, i) {
+    const bars = series.map(function (s) {
+      const v = s.values[i];
+      // ไม่มีราคารอบนั้น = เว้นช่องไว้ แท่งสีอื่นอยู่ตำแหน่งเดิม
+      if (!ok(v)) return { type: 'box', layout: 'vertical', contents: [], width: barW + 'px', height: '1px', flex: 0 };
+      const bar = { type: 'box', layout: 'vertical', contents: [], width: barW + 'px', height: h(v) + 'px', backgroundColor: s.color, cornerRadius: '2px', flex: 0 };
+      if (!showVal) return bar;
+      return { type: 'box', layout: 'vertical', alignItems: 'center', flex: 0,
+        contents: [fxText_(fmt(v), { size: 'xxs', color: FX.text, weight: 'bold', align: 'center' }), bar] };
+    });
+    return { type: 'box', layout: 'horizontal', contents: bars, flex: 1, justifyContent: 'center', alignItems: 'flex-end', spacing: m > 1 ? '1px' : 'none' };
+  });
+  const yAxis = ticks.map(function (t) {
+    return { type: 'box', layout: 'vertical', position: 'absolute', offsetTop: Math.max(0, Math.min(H - 14, H - h(t) - 7)) + 'px',
+      offsetStart: '0%', width: '100%', paddingEnd: '6px', contents: [fxText_(fmt(t), { size: 'xxs', color: FX.muted, align: 'end' })] };
+  });
+  return fxBox_('vertical', [
+    fxBox_('horizontal', [
+      { type: 'box', layout: 'vertical', contents: yAxis, height: H + 'px', flex: 2 },
+      { type: 'box', layout: 'horizontal', contents: grid.concat(groups), height: H + 'px', flex: 11 },
+    ]),
+    fxBox_('horizontal', [
+      { type: 'box', layout: 'vertical', contents: [], flex: 2 },
+      fxBox_('horizontal', labels.map(function (l) {
+        return l ? fxText_(l, { size: 'xxs', color: FX.sub, align: 'center', wrap: true, flex: 1 })
+          : { type: 'box', layout: 'vertical', contents: [], flex: 1 };
+      }), { flex: 11 }),
+    ], { margin: 'xs' }),
+  ], { margin: opt.margin || 'md' });
+}
+
+/** แถวคำอธิบายสี: สี่เหลี่ยมสี + ชื่อ + ค่าทางขวา */
+function fxLegendRow_(color, name, value, o) {
+  const opt = o || {};
+  return fxBox_('horizontal', [
+    { type: 'box', layout: 'vertical', contents: [], width: '12px', height: '12px', cornerRadius: '2px', backgroundColor: color, flex: 0 },
+    fxText_(name, { size: 'sm', color: FX.text, flex: 6, wrap: true, margin: 'md' }),
+    fxText_(value, { size: 'sm', color: opt.color || FX.text, flex: 4, align: 'end', weight: 'bold' }),
+  ], { alignItems: 'center', margin: opt.margin || 'sm' });
 }
 
 // ---------------------------------------------------------------- ตัวเลขในการ์ด
@@ -5344,10 +5436,14 @@ function matchFishPrefix_(s) {
   return null;
 }
 
+/** คำดูย้อนหลังที่พิมพ์ต่อจาก "ราคา" ได้เลย: ราคาย้อนหลัง ปลานิล · ราคากราฟ นิล */
+const PRICE_HIST_WORDS = 'ย้อนหลัง|กราฟ|แนวโน้ม|ประวัติ|รายสัปดาห์|รายอาทิตย์|รายเดือน';
+const PRICE_HIST_LEAD = new RegExp('^(?:' + PRICE_HIST_WORDS + ')');
+
 /** ข้อความขึ้นต้นด้วยคำดูย้อนหลัง/ชื่อเดือน (พิมพ์ติดชื่อปลาได้ เช่น ราคาปลานิลย้อนหลัง · ราคาปลานิลพ.ย.) */
 function priceViewWordAt_(s) {
   const t = String(s || '');
-  if (/^(?:ย้อนหลัง|รายสัปดาห์|รายอาทิตย์|รายเดือน|ประวัติ|แนวโน้ม|เทรนด์|เดือน|สัปดาห์|อาทิตย์)/.test(t)) return true;
+  if (/^(?:ย้อนหลัง|รายสัปดาห์|รายอาทิตย์|รายเดือน|ประวัติ|แนวโน้ม|เทรนด์|กราฟ|เดือน|สัปดาห์|อาทิตย์)/.test(t)) return true;
   return !!thaiMonth_(t.split(/\s/)[0]);
 }
 
@@ -5392,8 +5488,11 @@ function canonPriceSize_(fish, raw) {
  * คืน null ถ้าไม่ใช่ข้อความราคาปลา (แชทปกติ)
  */
 function parsePriceText_(text) {
-  const full = String(text || '').replace(/\u00a0/g, ' ')
+  let full = String(text || '').replace(/\u00a0/g, ' ')
     .replace(/[๐-๙]/g, function (c) { return String(c.charCodeAt(0) - 0x0E50); }).trim();
+  // "กราฟปลานิล" · "กราฟราคาปลานิล F4" = ราคาปลานิล … กราฟ (ดูย้อนหลังพร้อมกราฟ)
+  const graph = full.match(/^กราฟ\s*(?:ราคา)?([\s\S]*)$/);
+  if (graph && !/\n/.test(full)) full = 'ราคา' + graph[1] + ' กราฟ';
   const head = full.match(/^ราคา([\s\S]*)$/);
   if (!head) return null;
   let rest = head[1];
@@ -5410,8 +5509,10 @@ function parsePriceText_(text) {
     const okAfter = p && (!after || /^\s/.test(after) || priceViewWordAt_(after) ||
       PRICE_ZONE_ALIASES.some(function (z) { return after.toLowerCase().indexOf(z.a) === 0; }));
     if (okAfter) rest = after;
-    else if (!/^\s/.test(rest)) return null; // "ราคาดี", "ราคาขึ้น", "ราคาปลาตก…" = แชท
+    else if (!/^\s/.test(rest) && !PRICE_HIST_LEAD.test(rest)) return null; // "ราคาดี", "ราคาขึ้น", "ราคาปลาตก…" = แชท
   }
+  // "ราคาย้อนหลังปลานิล" · "ราคาปลากราฟนิล" → แยกคำดูย้อนหลังออกจากคำที่ตามมา
+  rest = rest.replace(new RegExp('^\\s*(' + PRICE_HIST_WORDS + ')(?=\\S)'), ' $1 ');
   // ตัวคั่นที่คนชอบพิมพ์: ไซส์:ราคา · ไซส์=ราคา · ไซส์→ราคา · คั่นด้วย , ; | · มี - • หน้าบรรทัด
   rest = rest.replace(/^[ \t]*[-•*·▪]+[ \t]+/gm, ' ').replace(/[,;|]/g, ' ');
   let body = ' ' + rest.replace(/[=:：→>]/g, ' ').replace(/\s+/g, ' ').replace(/(^|\s)((?:f|fish)[1-5])(?=[ก-๙])/gi, '$1$2 ') + ' ';
@@ -5433,7 +5534,7 @@ function parsePriceText_(text) {
   }
   // ดูย้อนหลัง: "ย้อนหลัง" = แนวโน้มรายเดือน · "รายสัปดาห์" · "6 เดือน" = กี่รอบ · "เดือนก่อน" / "สัปดาห์ที่แล้ว"
   let hist = null;
-  while (take(/\s(?:ย้อนหลัง|ประวัติ|แนวโน้ม|เทรนด์|trend|history|รายเดือน)(?=\s)/i)) hist = hist || 'month';
+  while (take(/\s(?:ย้อนหลัง|ประวัติ|แนวโน้ม|เทรนด์|trend|history|รายเดือน|กราฟ|graph|chart)(?=\s)/i)) hist = hist || 'month';
   while (take(/\s(?:รายสัปดาห์|รายอาทิตย์|weekly)(?=\s)/i)) hist = 'week';
   let span = null;
   const sp = hist && take(/\s(\d{1,2})\s*(?:เดือน|สัปดาห์|อาทิตย์)(?=\s)/);
@@ -5480,7 +5581,15 @@ function parsePriceText_(text) {
     pairs.push({ raw: size.trim(), price: Number(price) });
     return ' ';
   });
-  const leftover = body.trim();
+  let leftover = body.trim();
+  // ดูย้อนหลัง/กราฟ: ชื่อปลาพิมพ์ตามหลังได้ เช่น "ราคาปลาย้อนหลัง ปลานิล" · "ราคาย้อนหลัง นิล 600-700"
+  if (!fish && !pairs.length && (hist || month || week || rel) && leftover) {
+    const lf = matchFishPrefix_(leftover);
+    if (lf) {
+      fish = lf.fish;
+      leftover = leftover.slice(lf.used).trim();
+    }
+  }
   // มีชื่อปลา/เขตอื่นปนอยู่อีก = พิมพ์หลายปลาหรือหลายเขตในข้อความเดียว → ไม่บันทึก (กันราคาไปลงผิดเขต)
   const lo = ' ' + leftover.toLowerCase() + ' ';
   const other = PRICE_ZONE_ALIASES.concat(PRICE_FISH_ALIASES).some(function (x) {
@@ -5777,8 +5886,8 @@ const PRICE_HIST_HELP = [
   ['ราคาปลา พ.ย.', 'ทุกปลา เดือนนั้น'],
   ['ราคาปลา ส.2 พ.ย.', 'สัปดาห์นั้น'],
   ['ราคาปลา F5 เดือนก่อน', 'เขตเดียว'],
-  ['ราคาปลานิล ย้อนหลัง', 'รายเดือน ทุกเขต'],
-  ['ราคาปลานิล F4 รายสัปดาห์', 'รายสัปดาห์'],
+  ['ราคาปลานิล ย้อนหลัง', 'กราฟ + รายเดือน ทุกเขต'],
+  ['ราคาปลานิล F4 รายสัปดาห์', 'กราฟ + รายสัปดาห์'],
   ['ราคาปลานิล 600-700 ย้อนหลัง', 'ไซส์เดียว 12 เดือน'],
   ['ราคาปลา F5 ย้อนหลัง', 'ทุกปลาในเขต'],
 ];
@@ -5989,7 +6098,9 @@ function priceTrendMessages_(rows, o) {
   const footer = '▲▼ เทียบ' + unit + 'ก่อนหน้าที่มีราคา · ตัวหนา = ล่าสุด\n' +
     'ไซส์เดียว 12 เดือน: ' + ex + ' ' + exSize + ' ย้อนหลัง\n' +
     (kind === 'week' ? 'รายเดือน: ' + ex + zf + ' ย้อนหลัง' : 'รายสัปดาห์: ' + ex + zf + ' รายสัปดาห์') + ' · เดือนเดียว: ' + ex + zf + ' ' + TH_MONTHS_SHORT[latest.m - 1];
-  return packPriceCards_(sections, 5, function (body, i, n) {
+  // ดูปลาชนิดเดียว = มีกราฟนำหน้า (ปลากะพง = ปลาเป็น + ปลาตาย อย่างละใบ)
+  const charts = o.fishKeys ? o.fishKeys.map(function (f) { return priceChartMessage_(rows, f, o); }).filter(Boolean).slice(0, 2) : [];
+  const cards = packPriceCards_(sections, 5 - charts.length, function (body, i, n) {
     return fxMessage_(title + ' (บาท/กก.)', fxBubble_({
       title: title + (n > 1 ? ' (' + (i + 1) + '/' + n + ')' : ''),
       lines: ['ราคาสุดท้ายของแต่ละ' + unit + ' · ' + PRICE_TREND_COLS + ' ' + unit + 'ล่าสุดที่มีราคา · บาท/กก.',
@@ -5997,6 +6108,7 @@ function priceTrendMessages_(rows, o) {
       body: body, footer: i === n - 1 ? footer : '',
     }));
   }, o.zone ? 'ดูทีละปลา เช่น ราคาปลานิล' + zf + ' ย้อนหลัง' : 'ดูทีละเขต เช่น ' + ex + ' F5 ย้อนหลัง');
+  return withPriceCharts_(charts, cards, charts.length ? priceChartQuickReply_(rows, o.fishKeys, o, o.name || priceFish_(o.fishKeys[0]).th) : null);
 }
 
 /** "ราคาปลานิล 600-700 ย้อนหลัง" → ไซส์เดียว: แถว = เดือน (ล่าสุดบนสุด) · คอลัมน์ = เขต */
@@ -6039,7 +6151,9 @@ function priceSizeTrendMessage_(rows, fishKeys, size, o) {
   const what = name + ' ' + size + (o.zone ? ' ' + priceZoneLabel_(o.zone) : '');
   if (!body.length) return 'ยังไม่มีราคา' + what + 'ค่ะ\nดูไซส์ทั้งหมด: ราคา' + (o.name || name) + ' ย้อนหลัง';
   const unit = kind === 'week' ? 'สัปดาห์' : 'เดือน';
-  return fxMessage_('📈 ' + what + ' ย้อนหลัง', fxBubble_({
+  const so = { kind: kind, toId: o.toId, zone: o.zone, size: size };
+  const charts = fishKeys.map(function (f) { return priceChartMessage_(rows, f, so); }).filter(Boolean).slice(0, 2);
+  const table = fxMessage_('📈 ' + what + ' ย้อนหลัง', fxBubble_({
     title: '📈 ' + what,
     lines: ['ราคาสุดท้ายของแต่ละ' + unit + ' · ' + shownN + ' ' + unit + 'ล่าสุดที่มีราคา · บาท/กก.',
       'ข้อมูลถึง ' + pricePeriodShort_(pricePeriod_(latest.y, latest.m, latest.w))],
@@ -6047,6 +6161,223 @@ function priceSizeTrendMessage_(rows, fishKeys, size, o) {
     footer: '▲▼ เทียบ' + unit + 'ก่อนหน้าของเขตนั้น\nทุกไซส์: ราคา' + (o.name || name) + ' ย้อนหลัง' +
       (kind === 'week' ? '' : ' · รายสัปดาห์: ราคา' + (o.name || name) + ' ' + typedSize_(size) + ' รายสัปดาห์'),
   }));
+  return charts.length ? withPriceCharts_(charts, [table], priceChartQuickReply_(rows, fishKeys, so, o.name || name)) : table;
+}
+
+// ---------------------------------------------------------------- กราฟราคาย้อนหลัง
+//  ราคาปลานิล ย้อนหลัง           = กราฟแท่ง สีละเขต (ไซส์ที่มีราคาครบที่สุด) + ปุ่มเลือกไซส์ · แล้วตามด้วยตารางเดิม
+//  ราคาปลานิล 600-700 ย้อนหลัง    = กราฟไซส์นั้น สีละเขต
+//  ราคาปลานิล F4 ย้อนหลัง        = กราฟเขตนั้น สีละไซส์ (ไซส์ที่มีราคามากสุด 5 ไซส์)
+//  ราคาปลานิล 600-700 F4 ย้อนหลัง = แท่งสีเดียว มีตัวเลขบนแท่ง
+//  กราฟปลานิล · ราคาปลานิล กราฟ   = เหมือน ย้อนหลัง
+// วาดในการ์ด LINE (Flex) ไม่ใช้รูป/เว็บภายนอก — ข้อมูลราคาไม่ออกนอก LINE
+
+/** กราฟ 1 ใบแสดงได้สูงสุดกี่สี */
+const PRICE_CHART_SERIES = 5;
+
+/** กราฟ 1 ใบแสดงได้สูงสุดกี่รอบ — ยิ่งหลายสี ยิ่งแสดงน้อยรอบ ให้แท่งไม่เบียดกันบนมือถือ */
+function priceChartPoints_(series) {
+  return series <= 1 ? 12 : series === 2 ? 8 : 6;
+}
+
+/** สีประจำเขต F1–F5 — ทุกกราฟใช้สีเดิม */
+function priceZoneColor_(zone) {
+  const i = PRICE_ZONES.map(function (z) { return z.key; }).indexOf(zone);
+  return FX_SERIES[i >= 0 ? i : FX_SERIES.length - 1];
+}
+
+/** ราคาสุดท้ายของแต่ละรอบ → { รอบ: แถว } */
+function priceLastBy_(list, kind) {
+  const out = {};
+  list.forEach(function (r) {
+    const k = priceBucket_(r, kind);
+    if (!out[k] || r.id > out[k].id) out[k] = r;
+  });
+  return out;
+}
+
+/** รอบที่มีราคา (เก่า → ใหม่) ไม่เกิน max รอบล่าสุด */
+function priceRecentKeys_(list, kind, max) {
+  return uniq_(list.map(function (r) { return priceBucket_(r, kind); })).sort(function (a, b) { return a - b; }).slice(-max);
+}
+
+/**
+ * ข้อมูลกราฟของปลา 1 ชนิด · o = { kind, toId, zone, size }
+ * ไม่ระบุเขต → สีละเขต (ไซส์ที่ระบุ หรือไซส์ที่มีราคาครบที่สุด) · ระบุเขต → สีละไซส์ · มีราคาไม่ถึง 2 รอบ → null
+ */
+function priceChartData_(rows, fish, o) {
+  const base = rows.filter(function (r) { return r.fish === fish && r.id <= o.toId && (!o.zone || r.zone === o.zone); });
+  if (!base.length) return null;
+  const byZone = !o.zone;
+  let size = o.size || null;
+  if (byZone && !size) {
+    // ไซส์ที่มีราคาครบสุด: นับจุด (เขต × รอบ) ในช่วงที่กราฟหลายสีแสดง
+    const win = priceRecentKeys_(base, o.kind, priceChartPoints_(PRICE_CHART_SERIES));
+    const score = {};
+    base.forEach(function (r) {
+      const k = priceBucket_(r, o.kind);
+      if (win.indexOf(k) < 0) return;
+      const sc = score[r.size] = score[r.size] || { pts: {}, zones: {}, n: 0 };
+      sc.pts[r.zone + '|' + k] = true;
+      sc.zones[r.zone] = true;
+      sc.n++;
+    });
+    const order = sizeOrder_(fish, Object.keys(score));
+    const n = function (x) { return Object.keys(x).length; };
+    size = order.slice().sort(function (a, b) {
+      return n(score[b].pts) - n(score[a].pts) || n(score[b].zones) - n(score[a].zones) || score[b].n - score[a].n ||
+        order.indexOf(a) - order.indexOf(b);
+    })[0];
+  }
+  const list = size ? base.filter(function (r) { return r.size === size; }) : base;
+  if (!list.length) return null;
+  // รายเดือนยังมีไม่ถึง 3 เดือน → ใช้รายสัปดาห์ ให้เห็นแนวโน้ม
+  let kind = o.kind;
+  const auto = kind === 'month' && priceRecentKeys_(list, 'month', 99).length < 3 && priceRecentKeys_(list, 'week', 99).length >= 3;
+  if (auto) kind = 'week';
+  // แบ่งสี (เขต หรือ ไซส์) ภายในช่วงรอบที่แสดง
+  const split = function (keys) {
+    const inWin = list.filter(function (r) { return keys.indexOf(priceBucket_(r, kind)) >= 0; });
+    if (byZone) {
+      return { inWin: inWin, hidden: 0, groups: orderBy_(uniq_(inWin.map(function (r) { return r.zone; })), PRICE_ZONES).map(function (z) {
+        return { name: priceZoneLabel_(z), color: priceZoneColor_(z), rows: inWin.filter(function (r) { return r.zone === z; }) };
+      }) };
+    }
+    const cnt = {};
+    inWin.forEach(function (r) { cnt[r.size] = (cnt[r.size] || 0) + 1; });
+    const order = sizeOrder_(fish, Object.keys(cnt));
+    const top = order.slice().sort(function (a, b) { return cnt[b] - cnt[a] || order.indexOf(a) - order.indexOf(b); }).slice(0, PRICE_CHART_SERIES);
+    return { inWin: inWin, hidden: order.length - top.length, groups: order.filter(function (sz) { return top.indexOf(sz) >= 0; }).map(function (sz, i) {
+      return { name: sz, color: FX_SERIES[i % FX_SERIES.length], rows: inWin.filter(function (r) { return r.size === sz; }) };
+    }) };
+  };
+  let keys = priceRecentKeys_(list, kind, priceChartPoints_(1));
+  let sp = split(keys);
+  const pts = priceChartPoints_(sp.groups.length);
+  if (keys.length > pts) {
+    keys = keys.slice(-pts);
+    sp = split(keys);
+  }
+  if (keys.length < 2) return null;
+  const inWin = sp.inWin;
+  const groups = sp.groups;
+  const hidden = sp.hidden;
+  let latest = null;
+  inWin.forEach(function (r) { if (!latest || r.id > latest.id) latest = r; });
+  return {
+    fish: fish, kind: kind, auto: auto, size: size, zone: o.zone || null, byZone: byZone, keys: keys, latest: latest, hidden: hidden,
+    series: groups.map(function (g) {
+      const at = priceLastBy_(g.rows, kind);
+      return { name: g.name, color: g.color, values: keys.map(function (k) { return at[k] ? at[k].price : null; }) };
+    }),
+  };
+}
+
+/**
+ * ชื่อรอบใต้กราฟ: "ก.ย." (+ ปี ที่ชื่อแรก/ขึ้นปีใหม่) · "ส.2" (+ เดือน ที่รอบแรก/ขึ้นเดือนใหม่ · + ปี เมื่อข้ามปี)
+ * รายเดือนเกิน 8 เดือน: ใส่ชื่อเว้นเดือน (นับจากเดือนล่าสุด) ไม่ให้ชื่อชนกันบนมือถือ · '' = ไม่ใส่ชื่อ
+ */
+function priceChartLabels_(keys, kind) {
+  const yearOf = function (k) { return kind === 'week' ? Math.floor(k / 1000) : Math.floor(k / 100); };
+  const monthOf = function (k) { return kind === 'week' ? Math.floor(k / 10) % 100 : k % 100; };
+  const multiYear = yearOf(keys[0]) !== yearOf(keys[keys.length - 1]);
+  const every = kind === 'month' && keys.length > 8 ? 2 : 1;
+  let prevY = null;
+  let prevM = null;
+  return keys.map(function (k, i) {
+    if ((keys.length - 1 - i) % every) return '';
+    const y = yearOf(k);
+    const m = monthOf(k);
+    const newYear = prevY === null ? kind === 'month' || multiYear : y !== prevY;
+    const newMonth = prevM === null || m !== prevM || newYear;
+    prevY = y;
+    prevM = m;
+    if (kind === 'week') return 'ส.' + (k % 10) + (newMonth ? '\n' + TH_MONTHS_SHORT[m - 1] + (newYear ? priceYY_(y) : '') : '');
+    return TH_MONTHS_SHORT[m - 1] + (newYear ? '\n' + priceYY_(y) : '');
+  });
+}
+
+/** ราคาล่าสุดของแต่ละสี + ▲▼ เทียบรอบก่อนหน้าที่มีราคา */
+function priceChartLatest_(values, keys, kind) {
+  const got = [];
+  values.forEach(function (v, i) { if (v !== null) got.push(i); });
+  if (!got.length) return null;
+  const i = got[got.length - 1];
+  const v = values[i];
+  const p = got.length > 1 ? values[got[got.length - 2]] : null;
+  const diff = p === null ? 0 : Math.round((v - p) * 10) / 10;
+  return {
+    text: fmtPrice_(v) + (diff > 0 ? ' ▲' + fmtPrice_(diff) : diff < 0 ? ' ▼' + fmtPrice_(-diff) : ''),
+    color: diff > 0 ? FX.green : diff < 0 ? FX.red : FX.text,
+    stale: i < keys.length - 1 ? priceBucketLabel_(keys[i], kind) : '',
+  };
+}
+
+/** การ์ดกราฟราคาของปลา 1 ชนิด (null = ข้อมูลไม่พอ) · o = { kind, toId, zone, size } */
+function priceChartMessage_(rows, fish, o) {
+  const d = priceChartData_(rows, fish, o);
+  if (!d) return null;
+  const th = priceFish_(fish).th;
+  const unit = d.kind === 'week' ? 'สัปดาห์' : 'เดือน';
+  const what = th + (d.zone ? ' · ' + priceZoneLabel_(d.zone) : '');
+  const word = o.kind === 'week' ? 'รายสัปดาห์' : 'ย้อนหลัง';
+  const tips = [];
+  if (d.byZone && !o.size) tips.push('ไซส์อื่น: กดปุ่มด้านล่าง');
+  if (d.byZone) tips.push('เขตเดียว แยกสีตามไซส์: ราคา' + th + ' F4 ' + word);
+  else tips.push('ทุกเขต: ราคา' + th + (d.size && o.size ? ' ' + typedSize_(d.size) : '') + ' ' + word);
+  // ใหญ่เกินที่ LINE รับ → ลดจำนวนรอบ (ตัดรอบเก่าออก)
+  for (let n = d.keys.length; n >= 2; n = n > 6 ? n - 2 : n - 1) {
+    const from = d.keys.length - n;
+    const keys = d.keys.slice(from);
+    const shown = d.series.map(function (sr) { return { name: sr.name, color: sr.color, values: sr.values.slice(from) }; })
+      .filter(function (sr) { return sr.values.some(function (v) { return v !== null; }); });
+    const legend = shown.map(function (sr) {
+      const l = priceChartLatest_(sr.values, keys, d.kind);
+      return fxLegendRow_(sr.color, sr.name + (l.stale ? ' (ถึง ' + l.stale + ')' : ''), l.text, { color: l.color });
+    });
+    const body = [fxBarChart_(priceChartLabels_(keys, d.kind), shown, { height: 150, margin: 'sm', fmt: fmtPrice_ }),
+      fxText_((shown.length < 2 ? '' : d.byZone ? 'สีตามเขต · ' : 'สีตามไซส์ · ') + 'ราคาล่าสุด (▲▼ เทียบ' + unit + 'ก่อนหน้า)',
+        { size: 'xs', color: FX.sub, margin: 'lg', wrap: true })].concat(legend);
+    if (d.hidden) body.push(fxNote_('แสดง ' + shown.length + ' ไซส์ที่มีราคามากสุด (ยังมีอีก ' + d.hidden + ' ไซส์)'));
+    const msg = fxMessage_('📈 กราฟราคา' + what + (d.size ? ' ไซส์ ' + d.size : '') + ' (บาท/กก.)', fxBubble_({
+      title: '📈 กราฟราคา' + what,
+      lines: [(d.size ? 'ไซส์ ' + d.size + ' · ' : '') + 'บาท/กก. · ราคาสุดท้ายของแต่ละ' + unit,
+        keys.length + ' ' + unit + 'ล่าสุดที่มีราคา · ถึง ' + pricePeriodShort_(pricePeriod_(d.latest.y, d.latest.m, d.latest.w)) +
+        (d.auto ? ' (ราคามีไม่ถึง 3 เดือน จึงแสดงรายสัปดาห์)' : '')],
+      body: body,
+      footer: tips.join('\n'),
+    }));
+    if (msg.type === 'flex') return msg;
+  }
+  return null;
+}
+
+/** ปุ่มใต้กราฟ: เลือกไซส์ · ทุกไซส์ · สลับรายเดือน/รายสัปดาห์ (LINE แสดงได้ 13 ปุ่ม) */
+function priceChartQuickReply_(rows, fishKeys, o, name) {
+  const word = o.kind === 'week' ? 'รายสัปดาห์' : 'ย้อนหลัง';
+  const zf = o.zone ? ' ' + (priceZone_(o.zone).f || priceZone_(o.zone).th) : '';
+  const items = [];
+  const add = function (label, text) {
+    if (items.length < 13) items.push({ type: 'action', action: { type: 'message', label: truncate_(label, 20), text: text } });
+  };
+  if (o.size) add('📈 ทุกไซส์', 'ราคา' + name + zf + ' ' + word);
+  add(o.kind === 'week' ? '📅 รายเดือน' : '📅 รายสัปดาห์',
+    'ราคา' + name + (o.size ? ' ' + typedSize_(o.size) : '') + zf + ' ' + (o.kind === 'week' ? 'ย้อนหลัง' : 'รายสัปดาห์'));
+  const sizes = sizeOrder_(fishKeys[0], uniq_(rows.filter(function (r) {
+    return fishKeys.indexOf(r.fish) >= 0 && r.id <= o.toId && (!o.zone || r.zone === o.zone);
+  }).map(function (r) { return r.size; })));
+  sizes.forEach(function (sz) { if (sz !== o.size) add('📈 ' + typedSize_(sz), 'ราคา' + name + ' ' + typedSize_(sz) + zf + ' ' + word); });
+  return items.length ? { items: items } : null;
+}
+
+/** กราฟ (ปลาละใบ) นำหน้าการ์ดตาราง + ปุ่มใต้ข้อความสุดท้าย · LINE ตอบได้ครั้งละ 5 ข้อความ */
+function withPriceCharts_(charts, cards, quick) {
+  const out = charts.concat(cards).slice(0, 5);
+  if (quick && charts.length) {
+    const last = out[out.length - 1];
+    out[out.length - 1] = typeof last === 'string' ? { type: 'text', text: last, quickReply: quick } : Object.assign({}, last, { quickReply: quick });
+  }
+  return out;
 }
 
 /** "ราคาปลา ย้อนหลัง" → มีราคาเดือนไหนบ้าง (ชนิด/เขต/จำนวน) + วิธีดู + ปุ่มเลือกปลา */
@@ -6089,11 +6420,11 @@ function priceHistoryOverview_(rows, o) {
     lines: ['มีราคา ' + keys.length + ' เดือน · ' + priceBucketLong_(keys[keys.length - 1], 'month') + ' – ' + priceBucketLong_(keys[0], 'month'),
       'บันทึกทั้งหมด ' + fmtNum_(total, 0) + ' ราคา · บาท/กก.'],
     body: body,
-    footer: 'กดปุ่มด้านล่าง = แนวโน้มรายเดือนของปลานั้นทุกเขต',
+    footer: 'กดปุ่มด้านล่าง = กราฟราคา + ตารางย้อนหลังของปลานั้นทุกเขต',
   }));
   msg.quickReply = { items: fish.map(function (f) {
     const th = priceFish_(f).th;
-    return { type: 'action', action: { type: 'message', label: truncate_(th, 20), text: 'ราคา' + th + ' ย้อนหลัง' } };
+    return { type: 'action', action: { type: 'message', label: truncate_('📈 ' + th, 20), text: 'ราคา' + th + ' ย้อนหลัง' } };
   }).concat([{ type: 'action', action: { type: 'message', label: 'เดือนก่อน', text: 'ราคาปลา เดือนก่อน' } }]) };
   return msg;
 }
@@ -9128,7 +9459,8 @@ const HELP_TEXT = [
   '• วิธีกรอกราคา — ฟอร์มเขตละข้อความ พร้อมราคาล่าสุด',
   '  คัดลอก แก้ตัวเลข แล้วส่ง = บันทึกราคาใหม่',
   '• คู่มือราคาปลา — รายละเอียดการพิมพ์',
-  '• ราคาปลา ย้อนหลัง · ราคาปลา พ.ย. · ราคาปลานิล ย้อนหลัง',
+  '• ราคาปลา ย้อนหลัง · ราคาปลา พ.ย.',
+  '• ราคาปลานิล ย้อนหลัง · กราฟปลานิล — กราฟแท่งสีละเขต',
   '',
   '📒 บันทึกทีม + นัดหมาย (จดเองทุกข้อความ ไม่ต้องใช้คำสั่ง)',
   '• พิมพ์นัด/งานล่วงหน้าในกลุ่มได้เลย เช่น',
