@@ -24,7 +24,10 @@
  *  LEGACY_COMMANDS            (ไม่บังคับ) true = เปิดคำสั่งงาน/นัด/งานประจำแบบเดิม (ค่าเริ่มต้นปิด กันคำทั่วไปทำให้บอทตอบ)
  *  REPORT_LINK                (ไม่บังคับ) ลิงก์ 1: ไฟล์รายงานการเข้าพบลูกค้า (คำสั่ง "ดูรายงาน")
  *  RESULT_LINK                (ไม่บังคับ) ลิงก์ 2: ไฟล์กรอกผลการเลี้ยงปลา (คำสั่ง "ผลการเลี้ยง")
- *  FRY_LINK                   (ไม่บังคับ) ลิงก์ 3: ไฟล์กรอกข้อมูลลูกปลา (คำสั่ง "ข้อมูลลูกปลา") · "ลิงก์" = ทั้ง 3
+ *  FRY_LINK                   (ไม่บังคับ) ลิงก์ 3: ไฟล์กรอกข้อมูลลูกปลา (คำสั่ง "ข้อมูลลูกปลา")
+ *  SCHEDULE_LINK              (ไม่บังคับ) ลิงก์ 4: ไฟล์จดบันทึกกำหนดการ (คำสั่ง "ไฟล์กำหนดการ") · "ลิงก์" = ทุกไฟล์
+ *                             ตั้งลิงก์ผ่านแชทในห้องสั่งการ: ตั้งลิงก์ เข้าพบ|ผลการเลี้ยง|ลูกปลา|กำหนดการ|บันทึก https://…
+ *  APPT_EMAIL                 (ไม่บังคับ) อีเมลรับนัดใหม่ (หัวข้อ NKS-APPT, JSON) → Power Automate เพิ่มแถวในไฟล์กำหนดการ
  *  PRICE_EMAIL                (ไม่บังคับ) อีเมลรับแถวราคาปลาที่บันทึกจากแชท → Power Automate อัปเดตไฟล์ Fish_Price_Record.xlsx บน OneDrive
  *  PRICE_REMIND_TIME          (ไม่บังคับ) เวลาเตือนกลุ่มหลักให้อัปเดตราคาปลา (ค่าเริ่มต้น 09:00) · PRICE_REMIND_DAYS วัน (1 = จันทร์) · PRICE_REMIND = off ปิด
  *  VISIT_EMAIL                (ไม่บังคับ) อีเมลที่รับบันทึกการเข้าพบทุกครั้ง → Power Automate เพิ่มแถวในไฟล์ Excel
@@ -199,8 +202,10 @@ const COMMANDS = {
   notvisited: ['ยังไม่ได้เข้าพบ', 'ไม่ได้เข้าพบ', 'ไม่ได้เยี่ยม', 'ยังไม่เยี่ยม'],
   visithelp: ['วิธีบันทึก', 'วิธีบันทึกการเข้าพบ', 'วิธีบันทึกเยี่ยม', 'สอนบันทึก', 'บันทึกยังไง'],
   sendvisithelp: ['ส่งวิธีบันทึก'],
-  reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม'],
+  reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม', 'ไฟล์เข้าพบ', 'บันทึกการเข้าพบ', 'ลิงก์เข้าพบ', 'ลิงค์เข้าพบ'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
+  schedulelink: ['ไฟล์กำหนดการ', 'กำหนดการ', 'ลิงก์กำหนดการ', 'ลิงค์กำหนดการ', 'ไฟล์นัด', 'ไฟล์นัดหมาย', 'ตารางกำหนดการ'],
+  setlink: ['ตั้งลิงก์', 'ตั้งลิงค์', 'ใส่ลิงก์', 'ใส่ลิงค์'],
   frylink: ['ข้อมูลลูกปลา', 'ไฟล์ลูกปลา', 'ไฟล์ข้อมูลลูกปลา', 'ลิงก์ลูกปลา', 'ลิงค์ลูกปลา', 'กรอกลูกปลา', 'ลงลูกปลา'],
   pricehelp: ['คู่มือราคา', 'คู่มือราคาปลา', 'วิธีบันทึกราคา', 'วิธีบันทึกราคาปลา'],
   friends: ['ใครแอดบอท', 'ใครแอด', 'เพื่อนบอท', 'คนแอดบอท', 'ใครแอดน้องขุนศึก'],
@@ -234,7 +239,7 @@ const COMMANDS = {
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
-const NO_ARG_COMMANDS = ['friends', 'groups', 'notegroups', 'cancelnote', 'resultlink', 'frylink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
+const NO_ARG_COMMANDS = ['friends', 'groups', 'notegroups', 'cancelnote', 'resultlink', 'frylink', 'schedulelink', 'pricehelp', 'formlinks', 'visithelp', 'reportlink', 'help', 'register', 'whoami', 'tasks', 'mytasks', 'today',
   'tomorrow', 'week', 'weekly', 'brief', 'review', 'salesday', 'salesrank',
   'salesprod', 'aisales'];
 
@@ -304,6 +309,7 @@ function parseCommand_(text) {
   if (cmd === 'moveappt' && !(args.length && args.length <= 8 && /^#?\d+$/.test(args[0]))) return null;
   if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
   if (cmd === 'notelink' && args.length > 1) return null;
+  if (cmd === 'setlink' && args.length > 3) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
       args.length > 8) return null;
@@ -5066,16 +5072,19 @@ function formatNotVisited_(zoneArg, now) {
   }));
 }
 
-// ---------------------------------------------------------------- ลิงก์ไฟล์ทีม 3 ลิงก์ (OneDrive)
-// 1 รายงานการเข้าพบลูกค้า (REPORT_LINK) · 2 ผลการเลี้ยงปลา (RESULT_LINK) · 3 ข้อมูลลูกปลา (FRY_LINK)
+// ---------------------------------------------------------------- ลิงก์ไฟล์ทีม (OneDrive)
+// 1 บันทึกการเข้าพบลูกค้า (REPORT_LINK) · 2 ผลการเลี้ยงปลา (RESULT_LINK) · 3 ข้อมูลลูกปลา (FRY_LINK) · 4 กำหนดการ (SCHEDULE_LINK)
+// ห้องสั่งการตั้งลิงก์ผ่านแชทได้: ตั้งลิงก์ เข้าพบ https://… (เก็บใน Script Properties)
 
 const TEAM_LINKS = [
-  { key: 'report', prop: 'REPORT_LINK', icon: '📂', label: 'รายงานการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
-    note: 'รวมทุกเขต · บันทึกอัตโนมัติจากแชทในกลุ่ม' },
+  { key: 'report', prop: 'REPORT_LINK', icon: '📂', label: 'บันทึกการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
+    note: 'รวมทุกเขต · บันทึกอัตโนมัติจากแชทในกลุ่ม', words: /เข้าพบ|เยี่ยม|รายงาน|report|visit/i },
   { key: 'result', prop: 'RESULT_LINK', icon: '🐟', label: 'ผลการเลี้ยงปลา', cmd: 'ผลการเลี้ยง',
-    note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/ },
+    note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/, words: /ผลการเลี้ยง|เลี้ยง|result/i },
   { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
-    note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/ },
+    note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/, words: /ลูกปลา|fry/i },
+  { key: 'schedule', prop: 'SCHEDULE_LINK', icon: '📅', label: 'จดบันทึกกำหนดการ', cmd: 'ไฟล์กำหนดการ',
+    note: 'นัดหมาย/กำหนดการของทีม · นัดที่น้องขุนศึกจดจากแชทลงไฟล์นี้', words: /กำหนดการ|นัด|ตาราง|schedule/i },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
@@ -5106,6 +5115,34 @@ function safeLink_(url) {
   return path + rest;
 }
 
+/**
+ * ห้องสั่งการ: "ตั้งลิงก์ เข้าพบ https://…" · "ตั้งลิงก์ กำหนดการ https://…" · "ตั้งลิงก์ กำหนดการ ลบ"
+ * ไม่ใส่อะไร = ดูว่าแต่ละไฟล์ตั้งลิงก์แล้วหรือยัง (ลิงก์เก็บใน Script Properties ไม่อยู่ในโค้ด)
+ */
+function setTeamLinkCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const q = String(argText || '').trim();
+  const list = TEAM_LINKS.map(function (l, i) {
+    return (i + 1) + '. ' + l.icon + ' ' + l.label + ' — ' + (teamLink_(l) ? '✅ ตั้งแล้ว' : 'ยังไม่ได้ตั้ง');
+  }).concat([(TEAM_LINKS.length + 1) + '. 📒 โฟลเดอร์บันทึก — ' + (noteLink_() ? '✅ ตั้งแล้ว' : 'ยังไม่ได้ตั้ง')]);
+  const how = 'ตั้ง: ตั้งลิงก์ <ชื่อไฟล์> <ลิงก์>\nชื่อไฟล์: เข้าพบ · ผลการเลี้ยง · ลูกปลา · กำหนดการ · บันทึก\nเอาออก: ตั้งลิงก์ <ชื่อไฟล์> ลบ';
+  if (!q) return '🔗 ลิงก์ไฟล์ทีม\n' + list.join('\n') + '\n\n' + how;
+  const m = q.match(/^(\S+?)\s*(https:\/\/\S+|ลบ|ไม่ใช้)$/i) || q.match(/^(.+?)\s+(\S+)$/);
+  if (!m) return how;
+  const which = m[1].trim();
+  const value = m[2].trim();
+  if (/^(?:บันทึก|โฟลเดอร์|folder|note)/i.test(which)) return setNoteLinkCommand_(ctx, value);
+  const item = TEAM_LINKS.find(function (l) { return l.words.test(which); });
+  if (!item) return 'ไม่รู้จักไฟล์ "' + which + '" ค่ะ\n' + how;
+  if (/^(?:ลบ|ไม่ใช้)$/.test(value)) {
+    setProp_(item.prop, '');
+    return '🗑️ เอาลิงก์ "' + item.label + '" ออกแล้วค่ะ';
+  }
+  if (!/^https:\/\/\S+$/i.test(value) || !safeLink_(value)) return 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ';
+  setProp_(item.prop, value);
+  return '✅ ตั้งลิงก์ "' + item.label + '" แล้วค่ะ\nทุกกลุ่มพิมพ์ ' + item.cmd + ' หรือ ลิงก์ เพื่อเปิดไฟล์ได้เลย\n(คนที่เปิดได้ต้องมีสิทธิ์ไฟล์นั้นด้วย)';
+}
+
 /** ลิงก์จาก Script Property ของแต่ละไฟล์ (รองรับ FORM_LINKS แบบเดิม "ชื่อ | รายละเอียด | ลิงก์ ;; …") */
 function teamLink_(item) {
   const own = prop_(item.prop, '');
@@ -5118,7 +5155,7 @@ function teamLink_(item) {
 }
 
 /**
- * การ์ดปุ่มเปิดไฟล์ — keys = ['report'] / ['result'] / ['fry'] / ทั้ง 3
+ * การ์ดปุ่มเปิดไฟล์ — keys = ['report'] / ['result'] / ['fry'] / ['schedule'] / ทุกไฟล์
  * ไม่มีลิงก์เลย → ข้อความบอกผู้ดูแล · ลิงก์ยาวเกินปุ่ม → ส่งเป็นข้อความธรรมดา (LINE ทำเป็นลิงก์ให้)
  */
 function teamLinksMessage_(keys) {
@@ -5157,6 +5194,7 @@ function teamLinksMessage_(keys) {
     body: body,
     footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi ? '' : onlyReport
       ? ' · บันทึกเพิ่ม: พิมพ์ เข้าพบ / ติดตาม ในกลุ่ม'
+      : items[0].key === 'schedule' ? ' · นัดใหม่: พิมพ์วัน/เวลาในกลุ่ม เช่น พรุ่งนี้ 10 โมง เข้าพบ…'
       : ' · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด'),
   }));
 }
@@ -7544,9 +7582,37 @@ function saveAppointments_(items, o) {
       const a = { id: id++, date: it.date, time: it.time, title: it.title, group: o.groupName, by: o.by, groupId: o.groupId };
       sh.appendRow([a.id, it.date, it.time ? it.time + ' น.' : '', sheetText_(it.title), o.groupName, o.by, APPT_OPEN, '', o.now,
         sheetText_(truncate_(o.full || '', 1000)), o.groupId, o.userId || '']);
+      forwardAppt_(a, o);
       return a;
     });
   });
+}
+
+/**
+ * ส่งนัดใหม่ไปที่อีเมล APPT_EMAIL (ถ้าตั้งไว้) — Power Automate รับอีเมลหัวข้อ NKS-APPT แล้วเพิ่มแถวในไฟล์กำหนดการบน OneDrive
+ * เนื้อหาอีเมลเป็น JSON 1 บรรทัด: id, date, time, title, group, by, status, recorded
+ */
+function forwardAppt_(a, o) {
+  const to = prop_('APPT_EMAIL', '');
+  if (!to) return false;
+  const d = a.date;
+  const rec = {
+    id: a.id,
+    date: pad2_(d.getDate()) + '/' + pad2_(d.getMonth() + 1) + '/' + d.getFullYear(),
+    time: a.time || '',
+    title: a.title,
+    group: a.group || '',
+    by: a.by || '',
+    status: APPT_OPEN,
+    recorded: pad2_(o.now.getDate()) + '/' + pad2_(o.now.getMonth() + 1) + '/' + o.now.getFullYear() + ' ' + fmtTime_(o.now),
+  };
+  try {
+    MailApp.sendEmail(to, 'NKS-APPT #' + a.id + ' ' + rec.date, JSON.stringify(rec));
+    return true;
+  } catch (e) {
+    console.error('ส่งนัดไปอีเมลไม่สำเร็จ: ' + (e && e.message || e));
+    return false;
+  }
 }
 
 function apptSet_(row, col, value) {
@@ -8470,7 +8536,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
@@ -9375,6 +9441,12 @@ function runCommand_(p, ctx) {
     case 'frylink':
       return teamLinksMessage_(['fry']);
 
+    case 'schedulelink':
+      return teamLinksMessage_(['schedule']);
+
+    case 'setlink':
+      return setTeamLinkCommand_(ctx, p.argText);
+
     case 'visithelp':
       return VISIT_HELP_TEXT;
 
@@ -9713,10 +9785,11 @@ const HELP_TEXT = [
   '• ยกเลิกบันทึก — ลบที่น้องขุนศึกจดผิด (ของตัวเอง ภายใน 1 ชม.)',
   '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
-  '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
+  '• ดูรายงาน · ไฟล์เข้าพบ — 1. บันทึกการเข้าพบลูกค้า',
   '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
   '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ลิงก์ — รวมทั้ง 3 ลิงก์',
+  '• ไฟล์กำหนดการ — 4. ไฟล์จดบันทึกกำหนดการ',
+  '• ลิงก์ — รวมทุกไฟล์',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิด + นัดวันนี้ให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
@@ -9766,6 +9839,8 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• บันทึกกลุ่ม — กลุ่มไหนจด/ไม่จด',
   '• เปิดบันทึก 2 · ปิดบันทึก 2 (ใส่หลายเลข/ชื่อกลุ่ม/ทุกกลุ่ม)',
   '• ตั้งลิงก์บันทึก <ลิงก์โฟลเดอร์> — แนบในข้อความ "บันทึกแล้ว"',
+  '• ตั้งลิงก์ เข้าพบ/กำหนดการ/ผลการเลี้ยง/ลูกปลา <ลิงก์>',
+  '  ตั้งลิงก์ไฟล์จากมือถือได้ · ตั้งลิงก์ = ดูว่าตั้งอะไรแล้ว',
   '• ประกาศที่มีวัน/เวลา = จดเป็นนัดของทุกกลุ่ม',
   '• ไฟล์: ชีท "บันทึกทีม" และ "นัดหมาย" ในสเปรดชีตของบอท',
   '',

@@ -644,9 +644,37 @@ function saveAppointments_(items, o) {
       const a = { id: id++, date: it.date, time: it.time, title: it.title, group: o.groupName, by: o.by, groupId: o.groupId };
       sh.appendRow([a.id, it.date, it.time ? it.time + ' น.' : '', sheetText_(it.title), o.groupName, o.by, APPT_OPEN, '', o.now,
         sheetText_(truncate_(o.full || '', 1000)), o.groupId, o.userId || '']);
+      forwardAppt_(a, o);
       return a;
     });
   });
+}
+
+/**
+ * ส่งนัดใหม่ไปที่อีเมล APPT_EMAIL (ถ้าตั้งไว้) — Power Automate รับอีเมลหัวข้อ NKS-APPT แล้วเพิ่มแถวในไฟล์กำหนดการบน OneDrive
+ * เนื้อหาอีเมลเป็น JSON 1 บรรทัด: id, date, time, title, group, by, status, recorded
+ */
+function forwardAppt_(a, o) {
+  const to = prop_('APPT_EMAIL', '');
+  if (!to) return false;
+  const d = a.date;
+  const rec = {
+    id: a.id,
+    date: pad2_(d.getDate()) + '/' + pad2_(d.getMonth() + 1) + '/' + d.getFullYear(),
+    time: a.time || '',
+    title: a.title,
+    group: a.group || '',
+    by: a.by || '',
+    status: APPT_OPEN,
+    recorded: pad2_(o.now.getDate()) + '/' + pad2_(o.now.getMonth() + 1) + '/' + o.now.getFullYear() + ' ' + fmtTime_(o.now),
+  };
+  try {
+    MailApp.sendEmail(to, 'NKS-APPT #' + a.id + ' ' + rec.date, JSON.stringify(rec));
+    return true;
+  } catch (e) {
+    console.error('ส่งนัดไปอีเมลไม่สำเร็จ: ' + (e && e.message || e));
+    return false;
+  }
 }
 
 function apptSet_(row, col, value) {

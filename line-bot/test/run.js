@@ -1347,7 +1347,7 @@ test('ไฟล์รายงานเยี่ยม: ส่งบันทึ
   assert.match(bot.mails[0].subject, /^NKS-VISIT F2 ร้านทดลอง 2$/);
   assert.deepStrictEqual(JSON.parse(bot.mails[0].body), { date: '25/11/2026', time: '10:05', zone: 'F2', customer: 'ร้านทดลอง 2',
     activity: 'ติดตาม (ลูกค้าใหม่)', detail: 'สนใจอาหารปลา / นัดสัปดาห์หน้า', reporter: 'ผู้ทดสอบ' });
-  assert.match(bot.say('ดูรายงาน', { groupId: 'Cother' }), /^📂 รายงานการเข้าพบลูกค้า[\s\S]*▸ เปิดไฟล์\nhttps:\/\/example\.sharepoint\.com\/x\n/);
+  assert.match(bot.say('ดูรายงาน', { groupId: 'Cother' }), /^📂 บันทึกการเข้าพบลูกค้า[\s\S]*▸ เปิดไฟล์\nhttps:\/\/example\.sharepoint\.com\/x\n/);
   assert.match(bot.say('เมนู', { groupId: 'Cmain' }), /ดูรายงาน/);
 });
 
@@ -1407,7 +1407,7 @@ function replyOf(bot, text, groupId) {
 
 test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายงาน / ผลการเลี้ยง / ข้อมูลลูกปลา แยกปุ่ม · "ลิงก์" รวมทั้ง 3 · ส่งจากห้องสั่งการ', () => {
   const bot = createBot({ now: D(2026, 11, 25, 10), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
-  assert.match(bot.say('ลิงก์', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ไฟล์ค่ะ\n\(ผู้ดูแลใส่ REPORT_LINK \/ RESULT_LINK \/ FRY_LINK ใน Script Properties\)$/);
+  assert.match(bot.say('ลิงก์', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ไฟล์ค่ะ\n\(ผู้ดูแลใส่ REPORT_LINK \/ RESULT_LINK \/ FRY_LINK \/ SCHEDULE_LINK ใน Script Properties\)$/);
   assert.match(bot.say('ผลการเลี้ยง', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ "ผลการเลี้ยงปลา" ค่ะ\n\(ผู้ดูแลใส่ RESULT_LINK/);
   assert.match(bot.say('ส่งลิงก์', { groupId: 'Cmine' }), /^ยังไม่ได้ตั้งลิงก์/);
   assert.strictEqual(bot.pushes().length, 0, 'ยังไม่มีลิงก์ ไม่ส่งการ์ดว่างเข้ากลุ่ม');
@@ -1424,7 +1424,7 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   assert.strictEqual(r.m.type, 'flex');
   assert.strictEqual(btns(r.m), 1);
   assert.deepStrictEqual(uris(r.m), ['https://x-my.sharepoint.com/:x:/g/personal/u_x_com/EAbc123?e=Zz9']);
-  assert.match(r.t, /^📂 รายงานการเข้าพบลูกค้า\nไฟล์บน OneDrive[\s\S]*รวมทุกเขต[\s\S]*พิมพ์ เข้าพบ \/ ติดตาม/);
+  assert.match(r.t, /^📂 บันทึกการเข้าพบลูกค้า\nไฟล์บน OneDrive[\s\S]*รวมทุกเขต[\s\S]*พิมพ์ เข้าพบ \/ ติดตาม/);
   // 2 ผลการเลี้ยง — ไทย/ช่องว่าง/+ ถูก encode + เปิดใน Excel บนเว็บ
   const g = replyOf(bot, 'ผลการเลี้ยง');
   assert.strictEqual(btns(g.m), 1);
@@ -1446,9 +1446,10 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   // ลิงก์ = ทั้ง 3 ตามลำดับ
   const all = replyOf(bot, 'ลิงก์');
   assert.strictEqual(btns(all.m), 3);
-  assert.doesNotMatch(all.t, /PRICE_LINK|4\. /);
+  assert.match(all.t, /4\. 📅 จดบันทึกกำหนดการ[\s\S]*ยังไม่ได้ตั้งลิงก์ \(SCHEDULE_LINK\)[\s\S]*หรือพิมพ์: ไฟล์กำหนดการ/);
+  assert.doesNotMatch(all.t, /PRICE_LINK|5\. /);
   assert.deepStrictEqual(uris(all.m), [uris(r.m)[0], gu, uris(f.m)[0]]);
-  assert.match(all.t, /^🔗 ลิงก์ไฟล์ทีมปลา[\s\S]*1\. 📂 รายงานการเข้าพบลูกค้า[\s\S]*หรือพิมพ์: ดูรายงาน[\s\S]*2\. 🐟 ผลการเลี้ยงปลา[\s\S]*หรือพิมพ์: ผลการเลี้ยง[\s\S]*3\. 🐠 ข้อมูลลูกปลา[\s\S]*หรือพิมพ์: ข้อมูลลูกปลา/);
+  assert.match(all.t, /^🔗 ลิงก์ไฟล์ทีมปลา[\s\S]*1\. 📂 บันทึกการเข้าพบลูกค้า[\s\S]*หรือพิมพ์: ดูรายงาน[\s\S]*2\. 🐟 ผลการเลี้ยงปลา[\s\S]*หรือพิมพ์: ผลการเลี้ยง[\s\S]*3\. 🐠 ข้อมูลลูกปลา[\s\S]*หรือพิมพ์: ข้อมูลลูกปลา/);
   ['ลิงค์', 'แบบฟอร์ม', 'ลิงก์ทั้งหมด'].forEach((c) => assert.strictEqual(replyOf(bot, c).t, all.t, c));
 
   // ห้องสั่งการส่งเข้ากลุ่มหลัก · กลุ่มอื่นสั่งไม่ได้
@@ -1458,7 +1459,7 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   assert.strictEqual(btns(bot.pushes()[0].body.messages[0]), 3);
   // เมนูมีครบ 3 ลิงก์ + ปุ่มลัด
   const menu = replyOf(bot, 'เมนู');
-  assert.match(menu.t, /ดูรายงาน — 1\.[\s\S]*ผลการเลี้ยง — 2\.[\s\S]*ข้อมูลลูกปลา — 3\.[\s\S]*ลิงก์ — รวมทั้ง 3 ลิงก์/);
+  assert.match(menu.t, /ไฟล์เข้าพบ — 1\.[\s\S]*ผลการเลี้ยง — 2\.[\s\S]*ข้อมูลลูกปลา — 3\.[\s\S]*ไฟล์กำหนดการ — 4\.[\s\S]*ลิงก์ — รวมทุกไฟล์/);
   assert.doesNotMatch(menu.t, /ไฟล์ราคาปลา|โฟลเดอร์ราคาปลา/);
   const qr = menu.m.quickReply.items.map((i) => i.action.text);
   ['ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา', 'ราคาปลา'].forEach((c) => assert.ok(qr.indexOf(c) >= 0, c));
@@ -1467,6 +1468,42 @@ test('ลิงก์ไฟล์ทีม 3 ลิงก์: ดูรายง
   assert.strictEqual(btns(replyOf(bot, 'ลิงก์').m), 3);
   assert.strictEqual(bot.say('ราคาปลาวันนี้เท่าไหร่'), null, 'แชทปกติไม่ตอบ');
   assert.match(bot.say('เมนู', { groupId: 'Cmine' }), /ส่งลิงก์/);
+});
+
+test('ไฟล์กำหนดการ + ตั้งลิงก์ผ่านแชท: ห้องสั่งการ "ตั้งลิงก์ เข้าพบ/กำหนดการ <ลิงก์>" · ทุกกลุ่มพิมพ์คำแล้วได้ปุ่มเปิดไฟล์ · นัดใหม่ส่งอีเมลไปไฟล์กำหนดการ', () => {
+  const bot = createBot({ now: D(2026, 12, 3, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
+  const uris = (m) => (JSON.stringify(m).match(/"uri":"[^"]*"/g) || []).map((x) => x.slice(7, -1));
+  assert.match(bot.say('ไฟล์กำหนดการ', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ "จดบันทึกกำหนดการ" ค่ะ\n\(ผู้ดูแลใส่ SCHEDULE_LINK/);
+  // ดูสถานะ / ตั้ง / ผิดรูปแบบ / กลุ่มทั่วไปตั้งไม่ได้
+  assert.match(bot.say('ตั้งลิงก์', { groupId: 'Cmine' }), /^🔗 ลิงก์ไฟล์ทีม\n1\. 📂 บันทึกการเข้าพบลูกค้า — ยังไม่ได้ตั้ง\n[\s\S]*4\. 📅 จดบันทึกกำหนดการ — ยังไม่ได้ตั้ง\n5\. 📒 โฟลเดอร์บันทึก — ยังไม่ได้ตั้ง/);
+  assert.match(bot.say('ตั้งลิงก์ กำหนดการ https://example.sharepoint.com/:x:/g/Sched?e=AbC', { groupId: 'Cmine' }), /^✅ ตั้งลิงก์ "จดบันทึกกำหนดการ" แล้วค่ะ\nทุกกลุ่มพิมพ์ ไฟล์กำหนดการ/);
+  assert.match(bot.say('ตั้งลิงก์ เข้าพบ https://example.sharepoint.com/:x:/g/Visit?e=XyZ', { groupId: 'Cmine' }), /^✅ ตั้งลิงก์ "บันทึกการเข้าพบลูกค้า"/);
+  assert.match(bot.say('ตั้งลิงก์ บันทึก https://example.sharepoint.com/:f:/g/Folder', { groupId: 'Cmine' }), /^✅ ตั้งลิงก์โฟลเดอร์บันทึกแล้วค่ะ/);
+  assert.match(bot.say('ตั้งลิงก์ ยอด https://example.com', { groupId: 'Cmine' }), /^ไม่รู้จักไฟล์ "ยอด" ค่ะ/);
+  assert.strictEqual(bot.say('ตั้งลิงก์ ลูกปลา www.example.com', { groupId: 'Cmine' }), 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ');
+  assert.strictEqual(bot.say('ตั้งลิงก์ กำหนดการ https://evil.example.com', { groupId: 'Cmain' }), null);
+  assert.deepStrictEqual([bot.props.SCHEDULE_LINK, bot.props.REPORT_LINK, bot.props.NOTE_LINK],
+    ['https://example.sharepoint.com/:x:/g/Sched?e=AbC', 'https://example.sharepoint.com/:x:/g/Visit?e=XyZ', 'https://example.sharepoint.com/:f:/g/Folder']);
+  // ทุกกลุ่มพิมพ์คำ → ปุ่มเปิดไฟล์
+  for (const c of ['ไฟล์กำหนดการ', 'กำหนดการ', 'ไฟล์นัด']) assert.deepStrictEqual(uris(replyOf(bot, c, 'Cother').m), ['https://example.sharepoint.com/:x:/g/Sched?e=AbC'], c);
+  for (const c of ['ไฟล์เข้าพบ', 'ดูรายงาน', 'บันทึกการเข้าพบ']) assert.deepStrictEqual(uris(replyOf(bot, c).m), ['https://example.sharepoint.com/:x:/g/Visit?e=XyZ'], c);
+  assert.match(replyOf(bot, 'กำหนดการ').t, /^📅 จดบันทึกกำหนดการ[\s\S]*นัดใหม่: พิมพ์วัน\/เวลาในกลุ่ม/);
+  assert.strictEqual(bot.say('กำหนดการพรุ่งนี้มีอะไรบ้างคะ'), null, 'แชทที่ขึ้นต้นด้วยคำนี้ไม่เด้ง');
+  assert.strictEqual(uris(replyOf(bot, 'ลิงก์').m).length, 2);
+  // เอาออก
+  assert.strictEqual(bot.say('ตั้งลิงก์ กำหนดการ ลบ', { groupId: 'Cmine' }), '🗑️ เอาลิงก์ "จดบันทึกกำหนดการ" ออกแล้วค่ะ');
+  assert.match(bot.say('ไฟล์กำหนดการ', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์/);
+  // นัดใหม่ → อีเมล NKS-APPT (Power Automate เพิ่มแถวในไฟล์กำหนดการ)
+  bot.say('พรุ่งนี้ 10 โมง เข้าพบฟาร์มสมมติ', { groupId: 'Cmain' });
+  assert.strictEqual(bot.mails.length, 0, 'ยังไม่ตั้ง APPT_EMAIL ไม่ส่ง');
+  bot.props.APPT_EMAIL = 'sched@example.com';
+  bot.ctx.CacheService.getScriptCache().remove('apptack_Cmain');
+  bot.say('15/12 บ่าย 2 ประชุมทีมขาย', { groupId: 'Cmain' });
+  assert.strictEqual(bot.mails.length, 1);
+  const mail = bot.mails[0];
+  assert.strictEqual(mail.to, 'sched@example.com');
+  assert.strictEqual(mail.subject, 'NKS-APPT #2 15/12/2026');
+  assert.deepStrictEqual(JSON.parse(mail.body), { id: 2, date: '15/12/2026', time: '14:00', title: 'ประชุมทีมขาย', group: 'กลุ่มไม่มีชื่อ', by: 'ผู้ทดสอบ', status: 'นัด', recorded: '03/12/2026 09:00' });
 });
 
 test('ลิงก์: % ผิดรูปแบบไม่ทำให้บอทพัง · คำไม่ครบ/แชทไม่เด้งการ์ด · ลิงก์ยาวเกินปุ่ม → ข้อความ · FORM_LINKS แบบเดิมยังใช้ได้', () => {
@@ -1479,9 +1516,9 @@ test('ลิงก์: % ผิดรูปแบบไม่ทำให้บ�
   const uris = (m) => (JSON.stringify(m).match(/"uri":"[^"]*"/g) || []).map((x) => x.slice(7, -1));
   assert.deepStrictEqual(uris(replyOf(bot, 'ผลการเลี้ยง').m), ['https://x.sharepoint.com/Documents/%E0%B8%9C%E0%B8%A5%20100%25.xlsx?web=1']);
   assert.deepStrictEqual(uris(replyOf(bot, 'ข้อมูลลูกปลา').m), ['https://x.sharepoint.com/a%252.xlsx?web=1']);
-  assert.match(bot.say('ดูรายงาน', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ "รายงานการเข้าพบลูกค้า"/, 'ค่าที่ไม่ใช่ https ไม่ทำเป็นปุ่ม');
+  assert.match(bot.say('ดูรายงาน', { groupId: 'Cmain' }), /^ยังไม่ได้ตั้งลิงก์ "บันทึกการเข้าพบลูกค้า"/, 'ค่าที่ไม่ใช่ https ไม่ทำเป็นปุ่ม');
   const all = replyOf(bot, 'ลิงก์');
-  assert.match(all.t, /1\. 📂 รายงานการเข้าพบลูกค้า[\s\S]*ยังไม่ได้ตั้งลิงก์ \(REPORT_LINK\)[\s\S]*2\. 🐟/);
+  assert.match(all.t, /1\. 📂 บันทึกการเข้าพบลูกค้า[\s\S]*ยังไม่ได้ตั้งลิงก์ \(REPORT_LINK\)[\s\S]*2\. 🐟/);
   assert.strictEqual(uris(all.m).length, 2);
 
   // คำไม่ครบ / แชทที่ขึ้นต้นด้วยชื่อไฟล์ → เงียบ
