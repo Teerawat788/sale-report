@@ -1,6 +1,6 @@
 /**
  * งานตั้งเวลา
- *  - tick() ทุก 5 นาที: ข้อความเช้า (MORNING_TIME, วัน MORNING_DAYS) + แจ้งเตือนตามแท็บ "แจ้งเตือน"
+ *  - tick() ทุก 5 นาที: ข้อความเช้า (MORNING_TIME, วัน MORNING_DAYS) + นัดหมายวันนี้ (จดจากแชท — Notes.gs) + แจ้งเตือนตามแท็บ "แจ้งเตือน"
  *    + เตือนอัปเดตราคาปลาทุกวันจันทร์ 09:00 ในกลุ่มหลัก (PRICE_REMIND_TIME / PRICE_REMIND_DAYS / PRICE_REMIND=off)
  *  - importSalesHourly() ทุกชั่วโมง: ดึงไฟล์ยอดจากโฟลเดอร์ Drive
  * รัน setupTriggers() ครั้งเดียวหลังติดตั้ง/อัปเดต
@@ -26,6 +26,7 @@ function isWorkDay_(d) {
 function tick() {
   const now = now_();
   try { runMorning_(now); } catch (e) { console.error('ข้อความเช้า: ' + (e && e.message || e)); }
+  try { runApptReminder_(now); } catch (e) { console.error('เตือนนัดหมาย: ' + (e && e.message || e)); }
   try { runReminders_(now); } catch (e) { console.error('แจ้งเตือน: ' + (e && e.message || e)); }
   try { runPriceReminder_(now); } catch (e) { console.error('เตือนราคาปลา: ' + (e && e.message || e)); }
   try { flushPendingVisits_(now); } catch (e) { console.error('ส่งรายงานที่รอเขต: ' + (e && e.message || e)); }
@@ -44,13 +45,27 @@ function runMorning_(now) {
   return morningBrief();
 }
 
-/** ข้อความเช้า: ยอดขาย (รวม + F1–F5) + วันเกิดลูกค้า — ส่งกลุ่มหลัก + ทุกกลุ่มที่มีน้องขุนศึก (ดู Groups.gs) */
+/**
+ * ข้อความเช้า: ยอดขาย (รวม + F1–F5) + วันเกิดลูกค้า — ส่งกลุ่มหลัก + ทุกกลุ่มที่มีน้องขุนศึก (ดู Groups.gs)
+ * + การ์ดนัดหมายวันนี้ของแต่ละกลุ่ม (จดจากแชท) ส่งรวมในครั้งเดียวกัน ไม่เสียโควตาเพิ่ม
+ */
 function morningBrief() {
   const now = now_();
   if (!morningTargets_().length) { console.warn('ยังไม่มีกลุ่มรับข้อความเช้า — พิมพ์ "ลงทะเบียน" ในกลุ่มหลัก'); return false; }
   const messages = buildMorningMessages_(now);
-  if (!messages.length) return false;
-  return pushToMorningGroups_(messages, now).sent.length > 0;
+  let appts = { any: false, forGroup: function () { return null; }, markSent: function () {} };
+  try { appts = apptMorningPlan_(now); } catch (e) { console.error('นัดหมายเช้า: ' + (e && e.message || e)); }
+  if (!messages.length && !appts.any) return false;
+  const r = pushToMorningGroups_(messages, now, appts.any ? appts.forGroup : null);
+  try { appts.markSent(r.sent); } catch (e) { console.error('จดว่าเตือนนัดแล้ว: ' + (e && e.message || e)); }
+  return r.sent.length > 0;
+}
+
+/** ข้อความเช้า + การ์ดนัดของกลุ่ม: ต่อจากการ์ดแรก (คำทักทาย + ยอด) · เกิน 5 ข้อความ (LINE ส่งได้ครั้งละ 5) → ตัดบทวิเคราะห์ AI ก่อน */
+function mergeMorning_(base, extra) {
+  let out = base.slice(0, 1).concat([extra], base.slice(1));
+  if (out.length > 5 && base.ai) out = out.filter(function (m) { return m !== base.ai; });
+  return out.slice(0, 5);
 }
 
 function buildMorningMessages_(now) {
@@ -65,7 +80,7 @@ function buildMorningMessages_(now) {
       if (typeof sales[0] === 'string') sales[0] = '☀️ สวัสดีตอนเช้าค่ะ — ' + fmtDateLong_(now) + '\n\n' + sales[0];
       sales.forEach(function (m) { messages.push(m); });
       const ai = aiSalesComment_(snap);
-      if (ai) messages.push(ai);
+      if (ai) { messages.push(ai); messages.ai = ai; }
     } catch (e) {
       console.error('ยอดเช้า: ' + (e && e.message || e));
     }

@@ -61,10 +61,22 @@ function handleEvent_(ev) {
     lineReply_(ev.replyToken, withQuickReply_(
       '👋 สวัสดีค่ะทีมขาย! น้องขุนศึกเป็นบอทผู้ช่วยของทีมค่ะ\n' +
       (registered ? morning : 'พิมพ์ "ลงทะเบียน" เพื่อให้น้องขุนศึกส่งยอดและแจ้งเตือนเข้ากลุ่มนี้นะคะ\n') +
+      (noteOn_('NOTE_LOG') ? '📒 น้องขุนศึกจดข้อความในกลุ่มไว้เป็นบันทึกทีม และจดนัด (วัน/เวลาข้างหน้า) เพื่อเตือนตอนเช้าค่ะ\n' : '') +
       'พิมพ์ "เมนู" เพื่อดูคำสั่งทั้งหมดได้เลยค่ะ', registered ? ['เมนู', 'ยอดขาย'] : ['ลงทะเบียน', 'เมนู']));
     return;
   }
   if (ev.type !== 'message' || !ev.message) return;
+  // สมุดบันทึกทีม: จดทุกข้อความในกลุ่ม หลังตอบเสร็จ (ไม่ทำให้ตอบช้า) — Notes.gs
+  const note = { kind: '', appts: [] };
+  try {
+    handleMessage_(ev, source, registered, note);
+  } finally {
+    try { saveTeamNote_(ev, note); } catch (e) { console.error('บันทึกทีม: ' + (e && e.message || e)); }
+  }
+}
+
+/** ข้อความ → คำสั่ง / บันทึก / ถาม AI · note.kind = ประเภทที่จดลงบันทึกทีม · note.appts = เลขนัดที่จดจากข้อความนี้ */
+function handleMessage_(ev, source, registered, note) {
   // แชทส่วนตัว (1:1): ใช้ได้เหมือนในกลุ่ม เฉพาะคนในทีม
   const isDM = source.type === 'user';
   if (isDM && !dmAllowed_(source.userId)) {
@@ -115,7 +127,13 @@ function handleEvent_(ev) {
   // (กลุ่มอื่นพิมพ์ "พูด..." เป็นแชทปกติ — ไม่ดักไว้)
   const announce = String(ev.message.text || '').match(/^\s*(ประกาศ|พูด)\s+([\s\S]+)$/);
   if (announce && isControlRoom_(source)) {
-    lineReply_(ev.replyToken, broadcast_([reminderMessage_(announce[2].trim())], 'ข้อความ'));
+    note.kind = 'ประกาศ';
+    const sent = broadcast_([reminderMessage_(announce[2].trim())], 'ข้อความ');
+    // ประกาศที่มีวันนัด (พรุ่งนี้ประชุม 9 โมง) → จดเป็นนัดของทุกกลุ่ม เตือนเช้าวันนั้น
+    const saved = noteAppointments_(announce[2].replace(/@\S+/g, ' '), { chatId: APPT_ALL, source: source, now: now_(), full: announce[2] });
+    note.appts = apptIds_(saved);
+    const ack = apptAckLines_(saved, now_(), { all: true, today: true });
+    lineReply_(ev.replyToken, sent + (ack.length ? '\n\n' + ack.join('\n') : ''));
     return;
   }
   if (isControlRoom_(source) && /^\s*(ประกาศ|พูด)\s*$/.test(ev.message.text || '')) {
@@ -126,6 +144,7 @@ function handleEvent_(ev) {
   // ห้องสั่งการ / แชทส่วนตัวของผู้ดูแล: เพิ่ม/ลบวันเกิดลูกค้า (พิมพ์หลายบรรทัดได้)
   const bdCmd = String(ev.message.text || '').match(/^\s*(เพิ่มวันเกิด|ลบวันเกิด)([\s\S]*)$/);
   if (bdCmd && (isControlRoom_(source) || (isDM && isAdminUser_(source.userId)))) {
+    note.kind = 'คำสั่ง';
     lineReply_(ev.replyToken, bdCmd[1] === 'เพิ่มวันเกิด' ? addBirthdays_(bdCmd[2], now_()) : deleteBirthdays_(bdCmd[2].trim()));
     return;
   }
@@ -133,7 +152,7 @@ function handleEvent_(ev) {
   // ห้องสั่งการ: แผนงาน (กิจวัตร)
   if (isControlRoom_(source) && /^\s*(แผน|ยกเลิกแผน)/.test(ev.message.text || '')) {
     const planReply = handlePlanCommand_(ev.message.text, now_());
-    if (planReply) { lineReply_(ev.replyToken, planReply); return; }
+    if (planReply) { note.kind = 'คำสั่ง'; lineReply_(ev.replyToken, planReply); return; }
   }
 
   const stripped = stripMentions_(ev.message.text, ev.message.mention);
@@ -141,18 +160,27 @@ function handleEvent_(ev) {
   // บันทึกเยี่ยมลูกค้า: "เยี่ยม <ลูกค้า> <รายละเอียด>"
   const visit = !blocked && parseVisitText_(stripped.multiline);
   if (visit) {
+    note.kind = 'เยี่ยม';
     const sender = { userId: source.userId || '', name: lineDisplayName_(source) };
     const zone = logVisit_(sender, visit, now_());
     const icon = visit.type.indexOf('ติดตาม') === 0 ? '📞' : '🤝';
+    // นัดครั้งหน้าในบันทึก (เช่น "นัดส่งของ 10/12") → จดเป็นนัด เตือนเช้าวันนั้น
+    let apptAck = '';
+    try {
+      const saved = noteAppointments_(visit.note || '', { chatId: chatId_(source), source: source, now: now_(), prefix: visit.customer, needDate: true, full: stripped.multiline });
+      note.appts = apptIds_(saved);
+      const lines = apptAckLines_(saved, now_(), { today: true });
+      if (lines.length) apptAck = '\n\n' + lines.join('\n');
+    } catch (e) { console.error('จดนัดจากบันทึกเยี่ยม: ' + (e && e.message || e)); }
     const ack = '✅ บันทึกการ' + visit.type.replace(' (ลูกค้าใหม่)', '') + (visit.isNew ? 'ลูกค้าใหม่' : 'ลูกค้า') + 'แล้วค่ะ\n' + icon + ' ' + visit.customer + (zone ? ' [' + zone + ']' : '') +
       '\n👤 ' + sender.name + ' · ' + fmtDate_(now_()) + ' ' + fmtTime_(now_()) +
       (visit.note ? '\n🗒️ ' + truncate_(visit.note.replace(/\n+/g, ' '), 120) : '');
     if (zone) {
-      lineReply_(ev.replyToken, ack + '\n(แชร์ตำแหน่งต่อได้ภายใน 30 นาที)');
+      lineReply_(ev.replyToken, ack + '\n(แชร์ตำแหน่งต่อได้ภายใน 30 นาที)' + apptAck);
     } else {
       // ไม่รู้เขต → ถาม พร้อมปุ่ม และสอนวิธีพิมพ์ครั้งหน้า
       lineReply_(ev.replyToken, withQuickReply_(ack + '\n\n❓ ลูกค้านี้อยู่เขตไหนคะ? กดปุ่มด้านล่าง หรือพิมพ์ เขต F3\n' +
-        '💡 ครั้งหน้าใส่เขตต่อจากคำขึ้นต้นได้เลย เช่น เข้าพบ F3 ' + visit.customer,
+        '💡 ครั้งหน้าใส่เขตต่อจากคำขึ้นต้นได้เลย เช่น เข้าพบ F3 ' + visit.customer + apptAck,
         ['เขต F1', 'เขต F2', 'เขต F3', 'เขต F4', 'เขต F5']));
     }
     return;
@@ -162,20 +190,21 @@ function handleEvent_(ev) {
   // ฟอร์มเขต: "ราคา F1" แล้วตามด้วย ชื่อปลา / ไซส์:ราคา หลายปลาในข้อความเดียว (คัดลอกจาก วิธีกรอกราคา)
   const form = !blocked && parsePriceForm_(stripped.multiline);
   if (form) {
+    note.kind = 'ราคา';
     lineReply_(ev.replyToken, handlePriceForm_(form, { userId: source.userId || '', name: lineDisplayName_(source) }, now_()));
     return;
   }
   const pm = !blocked && parsePriceText_(stripped.multiline);
   if (pm) {
     const priceReply = handlePriceMessage_(pm, { userId: source.userId || '', name: lineDisplayName_(source) }, now_());
-    if (priceReply) { lineReply_(ev.replyToken, priceReply); return; }
+    if (priceReply) { note.kind = pm.pairs.length ? 'ราคา' : 'คำสั่ง'; lineReply_(ev.replyToken, priceReply); return; }
   }
 
   // ตอบเขตหลังบันทึก: "เขต F3" → ใส่เขตให้รายการล่าสุดที่ยังไม่มีเขต
   const zoneAns = !blocked && stripped.text.match(/^เขต\s*(?:f|fish)?\s*([1-5])$/i);
   if (zoneAns && /f/i.test(stripped.text)) {
     const r = setVisitZone_({ userId: source.userId || '', name: lineDisplayName_(source) }, 'F' + zoneAns[1], now_());
-    if (r) { lineReply_(ev.replyToken, r); return; }
+    if (r) { note.kind = 'เยี่ยม'; lineReply_(ev.replyToken, r); return; }
   }
 
   // คำสั่งปกติ หรือพิมพ์ชื่อเขต (F4) / ชื่อลูกค้า เฉย ๆ
@@ -188,10 +217,13 @@ function handleEvent_(ev) {
   if (!parsed) {
     // แท็ก @น้องขุนศึก แล้วถาม / ห้องสั่งการพิมพ์อะไรก็ได้ (มี "ถาม" นำหน้าหรือไม่ก็ได้) → AI ตอบจากข้อมูลจริง
     const ask = stripped.text.match(/^ถาม\s+([\s\S]+)$/);
+    const toBot = stripped.botMentioned || isControlRoom_(source);
+    // จดนัดจากแชท: มีวัน/เวลาข้างหน้า (พรุ่งนี้ 10 โมง เข้าพบ…) → จด + เตือนเช้าวันนัด (Notes.gs)
+    if (!blocked && !isDM && !ask && !ADMIN_TEXT_CMD_RE.test(stripped.text) && noteChat_(stripped.multiline, { source: source, now: now_(), replyToken: ev.replyToken, toBot: toBot, note: note })) return;
     // แชทส่วนตัว = ถามได้เลยไม่ต้องแท็ก (เหมือนห้องสั่งการ) · ไม่มี AI → บอกวิธีพิมพ์แทนการเงียบ
     const question = stripped.botMentioned ? stripped.text
       : isControlRoom_(source) || isDM ? (ask ? ask[1] : aiEnabled_() ? stripped.text : '').trim() : '';
-    if (question && !blocked) lineReply_(ev.replyToken, askBot_(question, now_()));
+    if (question && !blocked) { note.kind = 'ถามบอท'; lineReply_(ev.replyToken, askBot_(question, now_(), source)); }
     else if (isDM) lineReply_(ev.replyToken, withQuickReply_(DM_UNKNOWN_TEXT, DM_QUICK));
     return;
   }
@@ -221,7 +253,9 @@ function handleEvent_(ev) {
     reply = list.slice(0, 5);
   }
   if (!reply && isDM && ADMIN_ONLY_CMDS.indexOf(parsed.cmd) >= 0) reply = 'คำสั่งนี้ใช้ได้เฉพาะผู้ดูแลในห้องสั่งการค่ะ';
-  if (reply) lineReply_(ev.replyToken, reply);
+  if (reply) { note.kind = 'คำสั่ง'; lineReply_(ev.replyToken, reply); return; }
+  // "นัดหมาย พรุ่งนี้ ฟาร์มสมมติ" / "บันทึกทีม พรุ่งนี้ประชุม 9 โมง" (ไม่ใช่คำดู) → จดนัดเหมือนแชทปกติ
+  if (!blocked && !isDM && (parsed.cmd === 'appts' || parsed.cmd === 'notes')) noteChat_(stripped.multiline, { source: source, now: now_(), replyToken: ev.replyToken, toBot: isControlRoom_(source), note: note });
 }
 
 /** คำสั่งผู้ดูแล: มีห้องสั่งการแล้ว → ใช้ได้เฉพาะห้องสั่งการ และแชทส่วนตัวของผู้ดูแล */
@@ -229,6 +263,9 @@ function adminAllowed_(ctx) {
   if (!prop_('UPLOAD_GROUP_ID', '') || isControlRoom_(ctx.source)) return true;
   return ctx.source.type === 'user' && isAdminUser_(ctx.source.userId);
 }
+
+/** คำสั่งผู้ดูแลแบบข้อความ — พิมพ์ในกลุ่มอื่นไม่ใช่นัด (เพิ่มวันเกิด … 5/12) */
+const ADMIN_TEXT_CMD_RE = /^(?:เพิ่มวันเกิด|ลบวันเกิด)/;
 
 const LEGACY_CMDS = ['tasks', 'mytasks', 'addtask', 'done', 'deltask', 'movetask', 'today', 'tomorrow', 'week',
   'addevent', 'weekly', 'addweekly', 'weeklydone', 'delweekly', 'review'];
@@ -238,7 +275,7 @@ function runCommand_(p, ctx) {
   switch (p.cmd) {
     case 'help':
       return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'วันเกิด', 'ดูการเข้าพบ', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา', 'ราคาปลา']);
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา']);
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -288,6 +325,9 @@ function runCommand_(p, ctx) {
         const ai = aiSalesComment_(all, true); // ใช้บทวิเคราะห์ที่มีอยู่แล้ว ไม่รอ AI
         return salesMessages_(all, null).concat(ai ? [ai] : []);
       }
+      // ดูย้อนหลัง: ยอดขาย ย้อนหลัง · ยอดขาย ต.ค. [F3] · ยอดขาย 15/11 [F3]
+      const hist = parseSalesHistoryArg_(p.argText, now);
+      if (hist) return salesHistoryReply_(hist, now);
       let snap;
       try { snap = getSalesSnapshot_(); } catch (e) { return null; }
       const team = findTeam_(snap, p.argText);
@@ -312,6 +352,11 @@ function runCommand_(p, ctx) {
       let guesses = similarNames_(p.argText, sales, customers, 0.45).slice(0, 3).map(function (x) { return x.name; });
       if (!guesses.length) guesses = aiGuessNames_(p.argText, sales.concat(customers));
       return spellingHelpText_(p.argText, guesses);
+    }
+
+    case 'saleshistory': {
+      if (p.argText && !/^(?:f|fish|เขต)\s*[1-9]$/i.test(p.argText)) return null;
+      return salesHistoryMessages_(now, p.argText);
     }
 
     case 'nameguess':
@@ -588,13 +633,27 @@ function runCommand_(p, ctx) {
 
     case 'brief': {
       if (!adminAllowed_(ctx)) return null; // ตัวอย่างข้อความเช้า (นำเข้าไฟล์ + เรียก AI — ช้า) ใช้ในห้องสั่งการ
-      const msgs = buildMorningMessages_(now);
+      const base = buildMorningMessages_(now);
+      const appt = apptMorningPlan_(now).forGroup(prop_('GROUP_ID', ''));
+      const msgs = appt ? mergeMorning_(base, appt) : base;
       if (msgs.length) return msgs;
       return flag_('BRIEF_ENABLED') || flag_('BIRTHDAY_ENABLED') ? 'ยังไม่มีข้อมูลยอดขายหรือวันเกิดสำหรับข้อความเช้าค่ะ' : 'ข้อความเช้าปิดอยู่ค่ะ';
     }
 
     case 'review':
       return buildWeeklyReview_(now);
+
+    case 'appts':
+      return apptsCommand_(p.argText, ctx);
+
+    case 'notes':
+      return notesCommand_(p.argText, ctx);
+
+    case 'cancelappt':
+      return cancelApptCommand_(p.args, ctx);
+
+    case 'moveappt':
+      return moveApptCommand_(p.args, ctx);
   }
   return null;
 }
@@ -637,6 +696,8 @@ const HELP_TEXT = [
   '• ยอดเมื่อวาน · ยอดเซลส์ · ยอดลูกค้า',
   '• ปิดเดือน — สรุปยอดปิดเดือน ตัน + ล้านบาท',
   '  (ปิดเดือน ต.ค. · ปิดเดือน F3)',
+  '• ยอดขาย ย้อนหลัง — ทุกเดือนที่เก็บไว้',
+  '  (ยอดขาย ต.ค. · ยอดขาย 15/11 · ยอดขาย ต.ค. F3)',
   '',
   '💬 ถาม AI',
   '• แท็ก @น้องขุนศึก แล้วพิมพ์คำถาม',
@@ -661,6 +722,16 @@ const HELP_TEXT = [
   '• วิธีกรอกราคา — ฟอร์มเขตละข้อความ พร้อมราคาล่าสุด',
   '  คัดลอก แก้ตัวเลข แล้วส่ง = บันทึกราคาใหม่',
   '• คู่มือราคาปลา — รายละเอียดการพิมพ์',
+  '• ราคาปลา ย้อนหลัง · ราคาปลา พ.ย. · ราคาปลานิล ย้อนหลัง',
+  '',
+  '📒 บันทึกทีม + นัดหมาย (จดเองทุกข้อความ ไม่ต้องใช้คำสั่ง)',
+  '• พิมพ์นัด/งานล่วงหน้าในกลุ่มได้เลย เช่น',
+  '  พรุ่งนี้ 10 โมง เข้าพบลูกค้า · 15/12 ส่งตัวอย่าง',
+  '  → น้องขุนศึกจดนัด แล้วเตือนเช้าวันนัดค่ะ',
+  '• นัดหมาย · นัดหมาย พรุ่งนี้ · นัดหมาย สัปดาห์หน้า',
+  '• ยกเลิกนัด 3 · เลื่อนนัด 3 10/12 บ่าย 2',
+  '• บันทึกทีม · บันทึกทีม เมื่อวาน · บันทึกทีม 3/12',
+  '• บันทึกทีม <คำ> — ค้นข้อความเก่า',
   '',
   '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
   '• ดูรายงาน — 1. รายงานการเข้าพบลูกค้า',
@@ -668,7 +739,7 @@ const HELP_TEXT = [
   '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
   '• ลิงก์ — รวมทั้ง 3 ลิงก์',
   '',
-  '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิดให้เองค่ะ',
+  '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิด + นัดวันนี้ให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
   '🔒 ข้อมูลองค์กร: ใช้ได้เฉพาะกลุ่มที่ผู้สั่งการอนุญาต (ไม่คุยส่วนตัว)',
 ].join('\n');
@@ -711,6 +782,10 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '🗓️ แผนงานประจำ',
   '• แผน — ดูแผน · แผน <รายการ> — ตั้งแผน',
   '• ยกเลิกแผน',
+  '',
+  '📒 บันทึกทีม/นัดหมาย — ในห้องนี้เห็นทุกกลุ่ม',
+  '• ประกาศที่มีวัน/เวลา = จดเป็นนัดของทุกกลุ่ม',
+  '• ไฟล์: ชีท "บันทึกทีม" และ "นัดหมาย" ในสเปรดชีตของบอท',
   '',
   '💬 พิมพ์คำถามได้เลย ไม่ต้องแท็ก',
 ].join('\n');

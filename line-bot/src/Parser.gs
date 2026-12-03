@@ -7,6 +7,7 @@ const COMMANDS = {
   whoami: ['ไอดี', 'myid'],
   sales: ['ยอด', 'สรุปยอด', 'ยอดขาย', 'sales'],
   salesday: ['ยอดเมื่อวาน', 'ยอดล่าสุด', 'ยอดรายวัน'],
+  saleshistory: ['ยอดย้อนหลัง', 'ยอดขายย้อนหลัง', 'ประวัติยอด', 'ประวัติยอดขาย', 'ยอดรายเดือน'],
   salesrank: ['ยอดเซลส์', 'อันดับเซลส์', 'ranking'],
   salescust: ['ยอดลูกค้า', 'ลูกค้าท็อป', 'ลูกค้า', 'ลูกค้าเขต'],
   salesprod: ['ยอดสินค้า', 'สินค้าท็อป'],
@@ -17,9 +18,9 @@ const COMMANDS = {
   done: ['เสร็จ', 'ปิดงาน', 'done'],
   deltask: ['ลบงาน'],
   movetask: ['เลื่อน', 'เลื่อนงาน'],
-  today: ['วันนี้', 'นัด', 'นัดวันนี้', 'agenda'],
-  tomorrow: ['พรุ่งนี้', 'นัดพรุ่งนี้'],
-  week: ['สัปดาห์นี้', 'นัดสัปดาห์นี้', 'week'],
+  today: ['วันนี้', 'agenda'],
+  tomorrow: ['พรุ่งนี้'],
+  week: ['สัปดาห์นี้', 'week'],
   addevent: ['นัด+', '+นัด', 'เพิ่มนัด'],
   weekly: ['ประจำ', 'งานประจำ', 'weekly'],
   addweekly: ['ประจำ+', '+ประจำ', 'เพิ่มประจำ'],
@@ -54,6 +55,11 @@ const COMMANDS = {
   sendbirthday: ['ส่งวันเกิด'],
   aisales: ['วิเคราะห์', 'วิเคราะห์ยอด'],
   review: ['สรุปสัปดาห์', 'review'],
+  // สมุดบันทึกทีม + นัดหมายที่จดจากแชท (Notes.gs)
+  appts: ['นัดหมาย', 'ดูนัด', 'ดูนัดหมาย', 'ตารางนัด', 'รายการนัด'],
+  notes: ['บันทึกทีม', 'ดูบันทึกทีม', 'สมุดทีม', 'สมุดบันทึก', 'โน้ตทีม', 'โน๊ตทีม', 'บันทึกแชท', 'ค้นบันทึก', 'ค้นแชท', 'ค้นข้อความ', 'หาข้อความ'],
+  cancelappt: ['ยกเลิกนัด', 'ลบนัด'],
+  moveappt: ['เลื่อนนัด', 'แก้นัด'],
 };
 
 /** คำสั่งที่ต้องพิมพ์โดด ๆ (กันบอทตอบแชทปกติ เช่น "วันนี้ ไปไหนกัน") */
@@ -99,6 +105,8 @@ function parseCommand_(text) {
   let t = String(text || '').trim();
   if (!t) return null;
   t = t.replace(/^[\/!]/, '');
+  // "นัดพรุ่งนี้" / "ดูนัดสัปดาห์หน้า" / "นัดทั้งหมด" → นัดหมาย <ช่วง>
+  t = t.replace(/^(?:ดู)?นัด(?:หมาย)?(วันนี้|พรุ่งนี้|สัปดาห์นี้|อาทิตย์นี้|สัปดาห์หน้า|อาทิตย์หน้า|ทั้งหมด|ย้อนหลัง)$/, 'นัดหมาย $1');
   let tokens = t.split(/\s+/);
   // รองรับ "งาน +", "นัด +", "ประจำ +"
   if (tokens.length > 1 && tokens[1] === '+' && ALIAS_TO_CMD[tokens[0] + '+']) {
@@ -113,10 +121,16 @@ function parseCommand_(text) {
   if (cmd === 'registerupload' && args.length && args.join('') !== 'ยืนยัน') return null;
   if ((cmd === 'morningoff' || cmd === 'morningon' || cmd === 'setmain') && args.length > 8) return null;
   if (cmd === 'monthclose' && args.length > 3) return null;
+  if (cmd === 'saleshistory' && args.length > 1) return null;
   if ((cmd === 'holidays' || cmd === 'delholiday') && !args.every(function (a) { return /^[\d\/,]+$/.test(a); })) return null;
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if (cmd === 'birthday' && args.length > 1) return null;
   if (cmd === 'priceform' && args.length > 1) return null;
+  // นัดหมาย/บันทึกทีม: อาร์กิวเมนต์ยาว = พิมพ์นัด/แชทปกติ (ให้จดเป็นนัดแทน)
+  if (cmd === 'appts' && args.length > 2) return null;
+  if (cmd === 'notes' && args.length > 4) return null;
+  if (cmd === 'cancelappt' && !(args.length && args.length <= 10 && args.every(function (a) { return /^#?\d+$/.test(a); }))) return null;
+  if (cmd === 'moveappt' && !(args.length && args.length <= 8 && /^#?\d+$/.test(args[0]))) return null;
   if ((cmd === 'allowgroup' || cmd === 'revokegroup') && args.length > 8) return null;
   // ห้องสั่งการ: ต่อท้ายด้วยชื่อกลุ่มได้ (ส่งยอด F5 ตัวตึงด้ามขวาน)
   if ((cmd === 'sendbirthday' || cmd === 'sendsales' || cmd === 'sendformlinks' || cmd === 'sendvisithelp' || cmd === 'sendprices' || cmd === 'remindprices') &&
