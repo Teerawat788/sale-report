@@ -398,16 +398,19 @@ function formatNotVisited_(zoneArg, now) {
   }));
 }
 
-// ---------------------------------------------------------------- ลิงก์ไฟล์ทีม 3 ลิงก์ (OneDrive)
-// 1 รายงานการเข้าพบลูกค้า (REPORT_LINK) · 2 ผลการเลี้ยงปลา (RESULT_LINK) · 3 ข้อมูลลูกปลา (FRY_LINK)
+// ---------------------------------------------------------------- ลิงก์ไฟล์ทีม (OneDrive)
+// 1 บันทึกการเข้าพบลูกค้า (REPORT_LINK) · 2 ผลการเลี้ยงปลา (RESULT_LINK) · 3 ข้อมูลลูกปลา (FRY_LINK) · 4 กำหนดการ (SCHEDULE_LINK)
+// ห้องสั่งการตั้งลิงก์ผ่านแชทได้: ตั้งลิงก์ เข้าพบ https://… (เก็บใน Script Properties)
 
 const TEAM_LINKS = [
-  { key: 'report', prop: 'REPORT_LINK', icon: '📂', label: 'รายงานการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
-    note: 'รวมทุกเขต · บันทึกอัตโนมัติจากแชทในกลุ่ม' },
+  { key: 'report', prop: 'REPORT_LINK', icon: '📂', label: 'บันทึกการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
+    note: 'รวมทุกเขต · บันทึกอัตโนมัติจากแชทในกลุ่ม', words: /เข้าพบ|เยี่ยม|รายงาน|report|visit/i },
   { key: 'result', prop: 'RESULT_LINK', icon: '🐟', label: 'ผลการเลี้ยงปลา', cmd: 'ผลการเลี้ยง',
-    note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/ },
+    note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/, words: /ผลการเลี้ยง|เลี้ยง|result/i },
   { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
-    note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/ },
+    note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/, words: /ลูกปลา|fry/i },
+  { key: 'schedule', prop: 'SCHEDULE_LINK', icon: '📅', label: 'จดบันทึกกำหนดการ', cmd: 'ไฟล์กำหนดการ',
+    note: 'นัดหมาย/กำหนดการของทีม · นัดที่น้องขุนศึกจดจากแชทลงไฟล์นี้', words: /กำหนดการ|นัด|ตาราง|schedule/i },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
@@ -438,6 +441,34 @@ function safeLink_(url) {
   return path + rest;
 }
 
+/**
+ * ห้องสั่งการ: "ตั้งลิงก์ เข้าพบ https://…" · "ตั้งลิงก์ กำหนดการ https://…" · "ตั้งลิงก์ กำหนดการ ลบ"
+ * ไม่ใส่อะไร = ดูว่าแต่ละไฟล์ตั้งลิงก์แล้วหรือยัง (ลิงก์เก็บใน Script Properties ไม่อยู่ในโค้ด)
+ */
+function setTeamLinkCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const q = String(argText || '').trim();
+  const list = TEAM_LINKS.map(function (l, i) {
+    return (i + 1) + '. ' + l.icon + ' ' + l.label + ' — ' + (teamLink_(l) ? '✅ ตั้งแล้ว' : 'ยังไม่ได้ตั้ง');
+  }).concat([(TEAM_LINKS.length + 1) + '. 📒 โฟลเดอร์บันทึก — ' + (noteLink_() ? '✅ ตั้งแล้ว' : 'ยังไม่ได้ตั้ง')]);
+  const how = 'ตั้ง: ตั้งลิงก์ <ชื่อไฟล์> <ลิงก์>\nชื่อไฟล์: เข้าพบ · ผลการเลี้ยง · ลูกปลา · กำหนดการ · บันทึก\nเอาออก: ตั้งลิงก์ <ชื่อไฟล์> ลบ';
+  if (!q) return '🔗 ลิงก์ไฟล์ทีม\n' + list.join('\n') + '\n\n' + how;
+  const m = q.match(/^(\S+?)\s*(https:\/\/\S+|ลบ|ไม่ใช้)$/i) || q.match(/^(.+?)\s+(\S+)$/);
+  if (!m) return how;
+  const which = m[1].trim();
+  const value = m[2].trim();
+  if (/^(?:บันทึก|โฟลเดอร์|folder|note)/i.test(which)) return setNoteLinkCommand_(ctx, value);
+  const item = TEAM_LINKS.find(function (l) { return l.words.test(which); });
+  if (!item) return 'ไม่รู้จักไฟล์ "' + which + '" ค่ะ\n' + how;
+  if (/^(?:ลบ|ไม่ใช้)$/.test(value)) {
+    setProp_(item.prop, '');
+    return '🗑️ เอาลิงก์ "' + item.label + '" ออกแล้วค่ะ';
+  }
+  if (!/^https:\/\/\S+$/i.test(value) || !safeLink_(value)) return 'ลิงก์ต้องขึ้นต้นด้วย https:// และไม่มีเว้นวรรคค่ะ';
+  setProp_(item.prop, value);
+  return '✅ ตั้งลิงก์ "' + item.label + '" แล้วค่ะ\nทุกกลุ่มพิมพ์ ' + item.cmd + ' หรือ ลิงก์ เพื่อเปิดไฟล์ได้เลย\n(คนที่เปิดได้ต้องมีสิทธิ์ไฟล์นั้นด้วย)';
+}
+
 /** ลิงก์จาก Script Property ของแต่ละไฟล์ (รองรับ FORM_LINKS แบบเดิม "ชื่อ | รายละเอียด | ลิงก์ ;; …") */
 function teamLink_(item) {
   const own = prop_(item.prop, '');
@@ -450,7 +481,7 @@ function teamLink_(item) {
 }
 
 /**
- * การ์ดปุ่มเปิดไฟล์ — keys = ['report'] / ['result'] / ['fry'] / ทั้ง 3
+ * การ์ดปุ่มเปิดไฟล์ — keys = ['report'] / ['result'] / ['fry'] / ['schedule'] / ทุกไฟล์
  * ไม่มีลิงก์เลย → ข้อความบอกผู้ดูแล · ลิงก์ยาวเกินปุ่ม → ส่งเป็นข้อความธรรมดา (LINE ทำเป็นลิงก์ให้)
  */
 function teamLinksMessage_(keys) {
@@ -489,6 +520,7 @@ function teamLinksMessage_(keys) {
     body: body,
     footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท' + (multi ? '' : onlyReport
       ? ' · บันทึกเพิ่ม: พิมพ์ เข้าพบ / ติดตาม ในกลุ่ม'
+      : items[0].key === 'schedule' ? ' · นัดใหม่: พิมพ์วัน/เวลาในกลุ่ม เช่น พรุ่งนี้ 10 โมง เข้าพบ…'
       : ' · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด'),
   }));
 }
