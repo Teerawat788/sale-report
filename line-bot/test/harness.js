@@ -8,7 +8,7 @@ const { checkFlexMessage } = require('./flexcheck');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDER = ['Config', 'Util', 'Parser', 'Line', 'Flex', 'Store', 'Tasks', 'Weekly',
-  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Notes', 'Groups', 'Schedule', 'Main'];
+  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Notes', 'Groups', 'Orders', 'Schedule', 'Main'];
 
 function makeSheet(name) {
   const data = [];
