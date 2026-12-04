@@ -47,11 +47,13 @@ function orderDueText_(o, now) {
 }
 
 /** ห้องสั่งการ: สั่งงาน <งาน> — จด แล้วแจ้งทุกกลุ่ม @All */
-function addOrdersCommand_(ctx, text) {
+function addOrdersCommand_(ctx, text, quiet) {
   if (!adminAllowed_(ctx)) return null;
   const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s*/, '').trim(); }).filter(Boolean);
   if (!lines.length) {
-    return 'พิมพ์ สั่งงาน ตามด้วยงานที่ต้องส่งค่ะ เช่น\nสั่งงาน ส่งข้อมูลลูกปลา ภายในศุกร์นี้\n(หลายงานพิมพ์บรรทัดละงาน · ใส่วันที่ = กำหนดส่ง)';
+    const w = quiet ? 'จดงาน' : 'สั่งงาน';
+    return 'พิมพ์ ' + w + ' ตามด้วยงานที่ต้องส่งค่ะ เช่น\n' + w + ' ส่งข้อมูลลูกปลา ภายในศุกร์นี้\n(หลายงานพิมพ์บรรทัดละงาน · ใส่วันที่ = กำหนดส่ง' +
+      (quiet ? ' · จดไว้ก่อน ยังไม่แจ้งกลุ่ม)' : ' · แจ้งกลุ่ม @All ทันที)');
   }
   const by = ctx.senderInfo().name;
   const added = withLock_(function () {
@@ -63,6 +65,12 @@ function addOrdersCommand_(ctx, text) {
       return o;
     });
   });
+  const list = added.map(function (o) { return '#' + o.id + ' ' + truncate_(o.text, 80) + '\n   ' + orderDueText_(o, ctx.now); }).join('\n');
+  // จดงาน = จำไว้ก่อน ยังไม่แจ้งกลุ่ม → พร้อมแล้วพิมพ์ ติดตามงานค้างส่ง
+  if (quiet) {
+    return '📝 จดงานไว้แล้วค่ะ (ยังไม่แจ้งกลุ่ม)\n' + list +
+      '\n\nพร้อมแจ้งทีม: ติดตามงานค้างส่ง (ส่งทุกงานค้าง + @All)\nดูงาน: การส่งงาน · ยกเลิก: ยกเลิกงาน ' + added[0].id;
+  }
   const sent = broadcastOrders_(added, ctx, '📤 งานที่ต้องส่ง');
   return '✅ จดงานที่ต้องส่งแล้วค่ะ\n' + added.map(function (o) { return '#' + o.id + ' ' + truncate_(o.text, 80) + '\n   ' + orderDueText_(o, ctx.now); }).join('\n') +
     '\n\n' + sent + '\n\nดูงาน: การส่งงาน · แจ้งซ้ำ: ติดตามงานค้างส่ง · ส่งครบแล้ว: ส่งครบ ' + added[0].id;
