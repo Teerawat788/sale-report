@@ -988,19 +988,30 @@ function moveApptCommand_(args, ctx) {
 const NOTE_ICON = { 'นัดหมาย': '📌 ', 'บันทึก': '📝 ', 'เยี่ยม': '🤝 ', 'ติดตาม': '📞 ', 'ราคา': '🐟 ', 'ไฟล์': '📎 ', 'รูป': '🖼️ ', 'ตำแหน่ง': '📍 ', 'ประกาศ': '📣 ', 'ถามบอท': '🤖 ' };
 
 /** "บันทึกทีม" = วันนี้ · "บันทึกทีม เมื่อวาน / 3/12" = วันนั้น · "บันทึกทีม <คำ>" = ค้นข้อความ/ชื่อคน */
-function notesCommand_(argText, ctx) {
+function notesCommand_(argText, ctx, opt) {
+  const o = opt || {};
   const now = ctx.now;
   const q = String(argText || '').trim();
   const all = isControlRoom_(ctx.source);
   const chat = chatId_(ctx.source);
-  const day = !q ? startOfDay_(now) : parsePastDate_(q, now);
+  // ดูบันทึก (ไม่ใส่วัน) = 7 วันล่าสุด + ลิงก์ไฟล์บันทึก
+  const recent = !q && o.recent ? addDays_(startOfDay_(now), -(o.recent - 1)) : null;
+  const day = recent ? null : !q ? startOfDay_(now) : parsePastDate_(q, now);
+  const cmdName = o.links ? 'ดูบันทึก' : 'บันทึกทีม';
+  const linkBody = o.links ? [fxSep_('lg'), fxSection_('📂 ลิงก์ไฟล์บันทึก')].concat(linkButtons_(sectionLinks_(NOTE_LINK_KEYS, true))) : [];
   // "บันทึกทีม พรุ่งนี้ประชุม 9 โมง" = จดนัด ไม่ใช่ค้น (คืน null → Main จดเป็นนัด)
   if (q && !day && findAppointments_(q, now).length) return null;
   if (!all && !noteGroupOn_(chat)) return withQuickReply_('📒 ' + NOTE_OFF_TEXT, ['นัดหมาย', 'ดูการเข้าพบ']);
   const mine = function (r) { return (all || r.groupId === chat) && r.kind !== 'คำสั่ง'; };
   const rows = [];
   let total = 0;
-  if (day) {
+  if (recent) {
+    scanNotes_(function (r) {
+      if (r.at < recent) return false;
+      if (mine(r)) { total++; if (rows.length < 25) rows.push(r); }
+      return true;
+    });
+  } else if (day) {
     const end = addDays_(day, 1);
     scanNotes_(function (r) {
       if (r.at >= end) return true;
@@ -1018,16 +1029,24 @@ function notesCommand_(argText, ctx) {
     total = rows.length;
   }
   const where = all ? 'ทุกกลุ่ม' : 'กลุ่มนี้';
-  const what = day ? (q ? fmtDateLong_(day) : 'วันนี้') : 'ค้น "' + truncate_(q, 30) + '"';
+  const what = recent ? o.recent + ' วันล่าสุด' : day ? (q ? fmtDateLong_(day) : 'วันนี้') : 'ค้น "' + truncate_(q, 30) + '"';
+  if (!rows.length && o.links) {
+    return fxMessage_('📒 ดูบันทึก · ' + what, fxBubble_({
+      title: '📒 ดูบันทึก · ' + what,
+      lines: [where + ' · ยังไม่มีการเข้าพบ/นัดที่จดไว้'],
+      body: [fxNote_('ยังไม่มีบันทึก' + (recent ? ' ' + o.recent + ' วันล่าสุด' : '') + 'ค่ะ · เล่าการเข้าพบลูกค้าในกลุ่มได้เลย น้องขุนศึกจดให้', FX.sub)].concat(linkBody),
+      footer: 'วันอื่น: ดูบันทึก เมื่อวาน · ดูบันทึก 3/12 · ค้น: ดูบันทึก <คำ>',
+    }));
+  }
   if (!rows.length) {
     return withQuickReply_('📒 ' + (day ? 'ไม่มีข้อความ' + (q ? 'วันที่ ' + fmtDate_(day) : 'วันนี้') : 'ไม่พบข้อความที่มี "' + truncate_(q, 30) + '" ') +
       'ใน' + where + 'ค่ะ\nดูวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12\nค้นคำ: บันทึกทีม <คำที่ต้องการ>', ['บันทึกทีม เมื่อวาน', 'นัดหมาย']);
   }
-  const list = day ? rows.slice().reverse() : rows;
+  const list = day && !recent ? rows.slice().reverse() : rows;
   const body = list.map(function (r) {
     const sub = [r.by, all && r.group ? '👥 ' + truncate_(r.group, 18) : ''].filter(Boolean).join(' · ');
     return fxBox_('horizontal', [
-      fxText_(day ? fmtTime_(r.at) : r.at.getDate() + '/' + (r.at.getMonth() + 1) + '\n' + fmtTime_(r.at),
+      fxText_(day && !recent ? fmtTime_(r.at) : r.at.getDate() + '/' + (r.at.getMonth() + 1) + '\n' + fmtTime_(r.at),
         { size: 'xs', color: FX.sub, flex: 2, wrap: true }),
       fxBox_('vertical', [
         fxText_((NOTE_ICON[r.kind] || '') + truncate_(r.text.replace(/\s*\n\s*/g, ' ⏎ '), 160), { size: 'sm', color: FX.text, wrap: true }),
@@ -1035,11 +1054,12 @@ function notesCommand_(argText, ctx) {
       ], { flex: 8 }),
     ], { margin: 'md', spacing: 'sm' });
   });
-  return fxMessage_('📒 บันทึกทีม · ' + what, fxBubble_({
-    title: '📒 บันทึกทีม · ' + what,
-    lines: [where + ' · ' + (day ? total + ' ข้อความ' + (total > rows.length ? ' (แสดง ' + rows.length + ' ล่าสุด)' : '') : 'พบ ' + total + (total >= 20 ? '+ (ล่าสุด 20)' : '') + ' ข้อความ')],
-    body: body,
-    footer: 'จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"' + (noteLink_() ? '\n📂 ' + noteLink_() : '') + '\nวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12 · ค้น: บันทึกทีม <คำ>',
+  return fxMessage_('📒 ' + cmdName + ' · ' + what, fxBubble_({
+    title: '📒 ' + cmdName + ' · ' + what,
+    lines: [where + ' · ' + (day || recent ? total + ' ข้อความ' + (total > rows.length ? ' (แสดง ' + rows.length + ' ล่าสุด)' : '') : 'พบ ' + total + (total >= 20 ? '+ (ล่าสุด 20)' : '') + ' ข้อความ')],
+    body: body.concat(linkBody),
+    footer: 'จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"' + (noteLink_() && !o.links ? '\n📂 ' + noteLink_() : '') +
+      '\nวันอื่น: ' + cmdName + ' เมื่อวาน · ' + cmdName + ' 3/12 · ค้น: ' + cmdName + ' <คำ>',
   }));
 }
 

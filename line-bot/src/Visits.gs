@@ -275,7 +275,7 @@ const VISIT_HELP_TEXT = [
   '• คำขึ้นต้นไม่อยู่ต้นข้อความ (เช่น "วันนี้ไปเข้าพบ…")',
   '• ลูกค้าใหม่แต่ไม่มีรายละเอียดต่อท้าย',
   '',
-  '🔎 ดูบันทึก: ดูการเข้าพบ · ดูการเข้าพบ F3 · ยังไม่ได้เข้าพบ F3',
+  '🔎 ดูการเข้าพบ: ดูการเข้าพบ · ดูการเข้าพบ F3 · ยังไม่ได้เข้าพบ F3',
   '📂 ไฟล์รวมทุกเขต: พิมพ์ ดูรายงาน',
   '🔗 ไฟล์กรอกข้อมูล: พิมพ์ ผลการเลี้ยง · ข้อมูลลูกปลา (หรือ ลิงก์)',
 ].join('\n');
@@ -403,17 +403,83 @@ function formatNotVisited_(zoneArg, now) {
 // ห้องสั่งการตั้งลิงก์ผ่านแชทได้: ตั้งลิงก์ เข้าพบ https://… (เก็บใน Script Properties)
 
 const TEAM_LINKS = [
-  { key: 'report', prop: 'REPORT_LINK', icon: '📂', label: 'บันทึกการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
+  { key: 'report', group: 'notes', prop: 'REPORT_LINK', icon: '📂', label: 'บันทึกการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
     note: 'รวมทุกเขต · บันทึกอัตโนมัติจากแชทในกลุ่ม', words: /เข้าพบ|เยี่ยม|รายงาน|report|visit/i },
-  { key: 'result', prop: 'RESULT_LINK', icon: '🐟', label: 'ผลการเลี้ยงปลา', cmd: 'ผลการเลี้ยง',
+  { key: 'result', group: 'submit', prop: 'RESULT_LINK', icon: '🐟', label: 'ผลการเลี้ยงปลา', cmd: 'ผลการเลี้ยง',
     note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/, words: /ผลการเลี้ยง|เลี้ยง|result/i },
-  { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
+  { key: 'fry', group: 'submit', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
     note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/, words: /ลูกปลา|fry/i },
-  { key: 'schedule', prop: 'SCHEDULE_LINK', icon: '📅', label: 'จดบันทึกกำหนดการ', cmd: 'ไฟล์กำหนดการ',
+  { key: 'schedule', group: 'notes', prop: 'SCHEDULE_LINK', icon: '📅', label: 'จดบันทึกกำหนดการ', cmd: 'ไฟล์กำหนดการ',
     note: 'นัดหมาย/กำหนดการของทีม · นัดที่น้องขุนศึกจดจากแชทลงไฟล์นี้', words: /กำหนดการ|นัด|ตาราง|schedule/i },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
+
+/** ไฟล์ของแต่ละส่วน: ดูบันทึก (เข้าพบ · กำหนดการ · โฟลเดอร์บันทึก) · การส่งงาน (ลูกปลา · ผลการเลี้ยง) */
+const NOTE_LINK_KEYS = ['report', 'schedule'];
+const LINK_SHORT = { report: 'ไฟล์เข้าพบ', schedule: 'ไฟล์กำหนดการ', fry: 'ข้อมูลลูกปลา', result: 'ผลการเลี้ยงปลา' };
+const SUBMIT_LINK_KEYS = ['fry', 'result'];
+
+/** [{icon,label,url,cmd}] ของไฟล์ในส่วนนั้น · withFolder = รวมโฟลเดอร์บันทึก (NOTE_LINK) */
+function sectionLinks_(keys, withFolder) {
+  const out = keys.map(function (k) {
+    const l = TEAM_LINKS.find(function (x) { return x.key === k; });
+    return { icon: l.icon, label: l.label, short: LINK_SHORT[k] || l.cmd, url: teamLink_(l), cmd: l.cmd, prop: l.prop };
+  });
+  if (withFolder) out.push({ icon: '📒', label: 'โฟลเดอร์บันทึก', short: 'โฟลเดอร์บันทึก', url: noteLink_(), cmd: 'ดูบันทึก', prop: 'NOTE_LINK' });
+  return out;
+}
+
+/** ปุ่มเปิดไฟล์ (Flex) · ไม่มีลิงก์ = บอกวิธีตั้ง · ลิงก์ยาวเกินปุ่ม = แสดงเป็นข้อความ */
+function linkButtons_(links) {
+  const out = [];
+  links.forEach(function (l) {
+    if (!l.url) {
+      out.push(fxText_(l.icon + ' ' + l.label + ' — ยังไม่ได้ตั้งลิงก์', { size: 'xs', color: FX.muted, margin: 'sm', wrap: true }));
+    } else if (l.url.length > LINK_URI_MAX) {
+      out.push(fxText_(l.icon + ' ' + l.label + '\n' + l.url, { size: 'xs', color: FX.sub, margin: 'sm', wrap: true }));
+    } else {
+      out.push({ type: 'button', style: 'secondary', height: 'sm', margin: 'sm',
+        action: { type: 'uri', label: Array.from(l.icon + ' ' + l.short).slice(0, 19).join(''), uri: l.url } });
+    }
+  });
+  return out;
+}
+
+/** ลิงก์แบบข้อความ (ใส่ในข้อความ @All) */
+function linkLines_(links) {
+  return links.filter(function (l) { return l.url; }).map(function (l) { return l.icon + ' ' + l.label + ': ' + l.url; });
+}
+
+/** การ์ด "ลิงก์" — 3 ส่วน: ดูบันทึก · การส่งงาน · ติดตามงานค้างส่ง */
+function teamLinkSectionsMessage_() {
+  const notes = sectionLinks_(NOTE_LINK_KEYS, true);
+  const submit = sectionLinks_(SUBMIT_LINK_KEYS, false);
+  const pending = pendingOrders_();
+  if (!notes.concat(submit).some(function (l) { return l.url; })) {
+    return 'ยังไม่ได้ตั้งลิงก์ไฟล์ค่ะ\n(ห้องสั่งการพิมพ์ ตั้งลิงก์ เพื่อดูวิธีตั้ง)';
+  }
+  const body = [
+    fxSection_('1. 📒 ดูบันทึก'),
+    fxText_('การเข้าพบลูกค้า · กำหนดการ · โฟลเดอร์บันทึก', { size: 'xs', color: FX.sub, wrap: true }),
+  ].concat(linkButtons_(notes)).concat([
+    fxText_('พิมพ์: ดูบันทึก — บันทึกที่ผ่านมา + ลิงก์', { size: 'xxs', color: FX.muted, margin: 'sm', align: 'center' }),
+    fxSep_('lg'),
+    fxSection_('2. 📤 การส่งงาน'),
+    fxText_(pending.length ? 'งานค้างส่ง ' + pending.length + ' งาน · กรอกข้อมูลในไฟล์ด้านล่าง' : 'ยังไม่มีงานค้างส่ง · กรอกข้อมูลในไฟล์ด้านล่าง', { size: 'xs', color: pending.length ? FX.red : FX.sub, wrap: true }),
+  ]).concat(linkButtons_(submit)).concat([
+    fxText_('พิมพ์: การส่งงาน — งานที่สั่ง + ลิงก์', { size: 'xxs', color: FX.muted, margin: 'sm', align: 'center' }),
+    fxSep_('lg'),
+    fxSection_('3. ⏰ ติดตามงานค้างส่ง'),
+    fxText_('ห้องสั่งการพิมพ์ ติดตามงานค้างส่ง → น้องขุนศึกแจ้งทุกกลุ่ม + @All พร้อมลิงก์', { size: 'xs', color: FX.sub, wrap: true }),
+  ]);
+  return fxMessage_('🔗 ลิงก์ไฟล์ทีมปลา · ดูบันทึก · การส่งงาน · ติดตามงานค้างส่ง', fxBubble_({
+    title: '🔗 ลิงก์ไฟล์ทีมปลา',
+    lines: ['ไฟล์บน OneDrive บริษัท · ทีมปลา TFM'],
+    body: body,
+    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด',
+  }));
+}
 
 /**
  * ลิงก์ให้กดได้ใน LINE — ภาษาไทย/ช่องว่าง → encode · %XX ที่ encode ไว้แล้ว (ลิงก์ที่คัดลอกจากเบราว์เซอร์) คงไว้ ไม่ encode ซ้ำ

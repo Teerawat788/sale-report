@@ -201,13 +201,19 @@ const COMMANDS = {
   brief: ['สรุปเช้า', 'brief'],
   birthday: ['วันเกิด', 'วันเกิดลูกค้า', 'hbd'],
   sendsales: ['ส่งยอด', 'ส่งยอดขาย'],
-  visits: ['ดูการเข้าพบ', 'ดูบันทึก', 'ดูเยี่ยม', 'ประวัติเยี่ยม', 'ดูติดตาม', 'ดูเข้าพบ', 'ประวัติติดตาม'],
+  visits: ['ดูการเข้าพบ', 'ดูเยี่ยม', 'ประวัติเยี่ยม', 'ดูติดตาม', 'ดูเข้าพบ', 'ประวัติติดตาม'],
   notvisited: ['ยังไม่ได้เข้าพบ', 'ไม่ได้เข้าพบ', 'ไม่ได้เยี่ยม', 'ยังไม่เยี่ยม'],
   visithelp: ['วิธีบันทึก', 'วิธีบันทึกการเข้าพบ', 'วิธีบันทึกเยี่ยม', 'สอนบันทึก', 'บันทึกยังไง'],
   sendvisithelp: ['ส่งวิธีบันทึก'],
   reportlink: ['ดูรายงาน', 'ไฟล์รายงาน', 'ลิงก์รายงาน', 'ลิงค์รายงาน', 'รายงานการเข้าพบ', 'ไฟล์เยี่ยม', 'ไฟล์เข้าพบ', 'บันทึกการเข้าพบ', 'ลิงก์เข้าพบ', 'ลิงค์เข้าพบ'],
   resultlink: ['ผลการเลี้ยง', 'ผลการเลี้ยงปลา', 'ไฟล์ผลการเลี้ยง', 'ลิงก์ผลการเลี้ยง', 'ลิงค์ผลการเลี้ยง', 'กรอกผลการเลี้ยง', 'บันทึกผลการเลี้ยง'],
   schedulelink: ['ไฟล์กำหนดการ', 'กำหนดการ', 'ลิงก์กำหนดการ', 'ลิงค์กำหนดการ', 'ไฟล์นัด', 'ไฟล์นัดหมาย', 'ตารางกำหนดการ'],
+  viewnotes: ['ดูบันทึก', 'บันทึกที่ผ่านมา', 'ลิงก์บันทึก', 'ลิงค์บันทึก'],
+  orders: ['การส่งงาน', 'ส่งงาน', 'งานที่ต้องส่ง', 'งานค้างส่ง', 'ดูงานค้างส่ง'],
+  addorder: ['สั่งงาน'],
+  followorders: ['ติดตามงานค้างส่ง', 'ตามงานค้างส่ง', 'ทวงงาน'],
+  orderdone: ['ส่งครบ', 'งานส่งครบ', 'ปิดงานส่ง'],
+  ordercancel: ['ยกเลิกงาน', 'ลบงานส่ง'],
   announcegroups: ['กลุ่มประกาศ', 'กลุ่มแจ้งเตือน', 'กลุ่มรับประกาศ'],
   autoannounce: ['ประกาศอัตโนมัติ', 'แจ้งอัตโนมัติ'],
   setlink: ['ตั้งลิงก์', 'ตั้งลิงค์', 'ใส่ลิงก์', 'ใส่ลิงค์'],
@@ -315,6 +321,9 @@ function parseCommand_(text) {
   if ((cmd === 'allowgroup' || cmd === 'revokegroup' || cmd === 'noteon' || cmd === 'noteoff') && args.length > 8) return null;
   if (cmd === 'notelink' && args.length > 1) return null;
   if (cmd === 'autoannounce' && args.length > 1) return null;
+  if ((cmd === 'orders' || cmd === 'viewnotes') && args.length > 4) return null;
+  if (cmd === 'followorders' && args.length > 8) return null;
+  if ((cmd === 'orderdone' || cmd === 'ordercancel') && !(args.length && args.length <= 10 && args.every(function (a) { return /^#?\d+$/.test(a); }))) return null;
   if (cmd === 'announcegroups' && args.length > 8) return null;
   // หลายไฟล์ในข้อความเดียว: "ตั้งลิงก์ เข้าพบ <ลิงก์>\nตั้งลิงก์ กำหนดการ <ลิงก์>"
   if (cmd === 'setlink' && args.length > 3 &&
@@ -4958,7 +4967,7 @@ const VISIT_HELP_TEXT = [
   '• คำขึ้นต้นไม่อยู่ต้นข้อความ (เช่น "วันนี้ไปเข้าพบ…")',
   '• ลูกค้าใหม่แต่ไม่มีรายละเอียดต่อท้าย',
   '',
-  '🔎 ดูบันทึก: ดูการเข้าพบ · ดูการเข้าพบ F3 · ยังไม่ได้เข้าพบ F3',
+  '🔎 ดูการเข้าพบ: ดูการเข้าพบ · ดูการเข้าพบ F3 · ยังไม่ได้เข้าพบ F3',
   '📂 ไฟล์รวมทุกเขต: พิมพ์ ดูรายงาน',
   '🔗 ไฟล์กรอกข้อมูล: พิมพ์ ผลการเลี้ยง · ข้อมูลลูกปลา (หรือ ลิงก์)',
 ].join('\n');
@@ -5086,17 +5095,83 @@ function formatNotVisited_(zoneArg, now) {
 // ห้องสั่งการตั้งลิงก์ผ่านแชทได้: ตั้งลิงก์ เข้าพบ https://… (เก็บใน Script Properties)
 
 const TEAM_LINKS = [
-  { key: 'report', prop: 'REPORT_LINK', icon: '📂', label: 'บันทึกการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
+  { key: 'report', group: 'notes', prop: 'REPORT_LINK', icon: '📂', label: 'บันทึกการเข้าพบลูกค้า', cmd: 'ดูรายงาน',
     note: 'รวมทุกเขต · บันทึกอัตโนมัติจากแชทในกลุ่ม', words: /เข้าพบ|เยี่ยม|รายงาน|report|visit/i },
-  { key: 'result', prop: 'RESULT_LINK', icon: '🐟', label: 'ผลการเลี้ยงปลา', cmd: 'ผลการเลี้ยง',
+  { key: 'result', group: 'submit', prop: 'RESULT_LINK', icon: '🐟', label: 'ผลการเลี้ยงปลา', cmd: 'ผลการเลี้ยง',
     note: 'ไฟล์กรอกผลการเลี้ยง ทุกเขต · กรอกได้ทุกคน', legacy: /ผลการเลี้ยง/, words: /ผลการเลี้ยง|เลี้ยง|result/i },
-  { key: 'fry', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
+  { key: 'fry', group: 'submit', prop: 'FRY_LINK', icon: '🐠', label: 'ข้อมูลลูกปลา', cmd: 'ข้อมูลลูกปลา',
     note: 'ไฟล์กรอกการลงลูกปลา ทุกเขต · กรอกได้ทุกคน', legacy: /ลูกปลา/, words: /ลูกปลา|fry/i },
-  { key: 'schedule', prop: 'SCHEDULE_LINK', icon: '📅', label: 'จดบันทึกกำหนดการ', cmd: 'ไฟล์กำหนดการ',
+  { key: 'schedule', group: 'notes', prop: 'SCHEDULE_LINK', icon: '📅', label: 'จดบันทึกกำหนดการ', cmd: 'ไฟล์กำหนดการ',
     note: 'นัดหมาย/กำหนดการของทีม · นัดที่น้องขุนศึกจดจากแชทลงไฟล์นี้', words: /กำหนดการ|นัด|ตาราง|schedule/i },
 ];
 const TEAM_LINK_KEYS = TEAM_LINKS.map(function (l) { return l.key; });
 const LINK_URI_MAX = 1000; // LINE ปุ่มรับลิงก์ยาวไม่เกิน 1000 ตัวอักษร
+
+/** ไฟล์ของแต่ละส่วน: ดูบันทึก (เข้าพบ · กำหนดการ · โฟลเดอร์บันทึก) · การส่งงาน (ลูกปลา · ผลการเลี้ยง) */
+const NOTE_LINK_KEYS = ['report', 'schedule'];
+const LINK_SHORT = { report: 'ไฟล์เข้าพบ', schedule: 'ไฟล์กำหนดการ', fry: 'ข้อมูลลูกปลา', result: 'ผลการเลี้ยงปลา' };
+const SUBMIT_LINK_KEYS = ['fry', 'result'];
+
+/** [{icon,label,url,cmd}] ของไฟล์ในส่วนนั้น · withFolder = รวมโฟลเดอร์บันทึก (NOTE_LINK) */
+function sectionLinks_(keys, withFolder) {
+  const out = keys.map(function (k) {
+    const l = TEAM_LINKS.find(function (x) { return x.key === k; });
+    return { icon: l.icon, label: l.label, short: LINK_SHORT[k] || l.cmd, url: teamLink_(l), cmd: l.cmd, prop: l.prop };
+  });
+  if (withFolder) out.push({ icon: '📒', label: 'โฟลเดอร์บันทึก', short: 'โฟลเดอร์บันทึก', url: noteLink_(), cmd: 'ดูบันทึก', prop: 'NOTE_LINK' });
+  return out;
+}
+
+/** ปุ่มเปิดไฟล์ (Flex) · ไม่มีลิงก์ = บอกวิธีตั้ง · ลิงก์ยาวเกินปุ่ม = แสดงเป็นข้อความ */
+function linkButtons_(links) {
+  const out = [];
+  links.forEach(function (l) {
+    if (!l.url) {
+      out.push(fxText_(l.icon + ' ' + l.label + ' — ยังไม่ได้ตั้งลิงก์', { size: 'xs', color: FX.muted, margin: 'sm', wrap: true }));
+    } else if (l.url.length > LINK_URI_MAX) {
+      out.push(fxText_(l.icon + ' ' + l.label + '\n' + l.url, { size: 'xs', color: FX.sub, margin: 'sm', wrap: true }));
+    } else {
+      out.push({ type: 'button', style: 'secondary', height: 'sm', margin: 'sm',
+        action: { type: 'uri', label: Array.from(l.icon + ' ' + l.short).slice(0, 19).join(''), uri: l.url } });
+    }
+  });
+  return out;
+}
+
+/** ลิงก์แบบข้อความ (ใส่ในข้อความ @All) */
+function linkLines_(links) {
+  return links.filter(function (l) { return l.url; }).map(function (l) { return l.icon + ' ' + l.label + ': ' + l.url; });
+}
+
+/** การ์ด "ลิงก์" — 3 ส่วน: ดูบันทึก · การส่งงาน · ติดตามงานค้างส่ง */
+function teamLinkSectionsMessage_() {
+  const notes = sectionLinks_(NOTE_LINK_KEYS, true);
+  const submit = sectionLinks_(SUBMIT_LINK_KEYS, false);
+  const pending = pendingOrders_();
+  if (!notes.concat(submit).some(function (l) { return l.url; })) {
+    return 'ยังไม่ได้ตั้งลิงก์ไฟล์ค่ะ\n(ห้องสั่งการพิมพ์ ตั้งลิงก์ เพื่อดูวิธีตั้ง)';
+  }
+  const body = [
+    fxSection_('1. 📒 ดูบันทึก'),
+    fxText_('การเข้าพบลูกค้า · กำหนดการ · โฟลเดอร์บันทึก', { size: 'xs', color: FX.sub, wrap: true }),
+  ].concat(linkButtons_(notes)).concat([
+    fxText_('พิมพ์: ดูบันทึก — บันทึกที่ผ่านมา + ลิงก์', { size: 'xxs', color: FX.muted, margin: 'sm', align: 'center' }),
+    fxSep_('lg'),
+    fxSection_('2. 📤 การส่งงาน'),
+    fxText_(pending.length ? 'งานค้างส่ง ' + pending.length + ' งาน · กรอกข้อมูลในไฟล์ด้านล่าง' : 'ยังไม่มีงานค้างส่ง · กรอกข้อมูลในไฟล์ด้านล่าง', { size: 'xs', color: pending.length ? FX.red : FX.sub, wrap: true }),
+  ]).concat(linkButtons_(submit)).concat([
+    fxText_('พิมพ์: การส่งงาน — งานที่สั่ง + ลิงก์', { size: 'xxs', color: FX.muted, margin: 'sm', align: 'center' }),
+    fxSep_('lg'),
+    fxSection_('3. ⏰ ติดตามงานค้างส่ง'),
+    fxText_('ห้องสั่งการพิมพ์ ติดตามงานค้างส่ง → น้องขุนศึกแจ้งทุกกลุ่ม + @All พร้อมลิงก์', { size: 'xs', color: FX.sub, wrap: true }),
+  ]);
+  return fxMessage_('🔗 ลิงก์ไฟล์ทีมปลา · ดูบันทึก · การส่งงาน · ติดตามงานค้างส่ง', fxBubble_({
+    title: '🔗 ลิงก์ไฟล์ทีมปลา',
+    lines: ['ไฟล์บน OneDrive บริษัท · ทีมปลา TFM'],
+    body: body,
+    footer: 'เปิดแล้วล็อกอินด้วยบัญชีบริษัท · กรอกในไฟล์เดิมได้เลย ไม่ต้องดาวน์โหลด',
+  }));
+}
 
 /**
  * ลิงก์ให้กดได้ใน LINE — ภาษาไทย/ช่องว่าง → encode · %XX ที่ encode ไว้แล้ว (ลิงก์ที่คัดลอกจากเบราว์เซอร์) คงไว้ ไม่ encode ซ้ำ
@@ -7965,19 +8040,30 @@ function moveApptCommand_(args, ctx) {
 const NOTE_ICON = { 'นัดหมาย': '📌 ', 'บันทึก': '📝 ', 'เยี่ยม': '🤝 ', 'ติดตาม': '📞 ', 'ราคา': '🐟 ', 'ไฟล์': '📎 ', 'รูป': '🖼️ ', 'ตำแหน่ง': '📍 ', 'ประกาศ': '📣 ', 'ถามบอท': '🤖 ' };
 
 /** "บันทึกทีม" = วันนี้ · "บันทึกทีม เมื่อวาน / 3/12" = วันนั้น · "บันทึกทีม <คำ>" = ค้นข้อความ/ชื่อคน */
-function notesCommand_(argText, ctx) {
+function notesCommand_(argText, ctx, opt) {
+  const o = opt || {};
   const now = ctx.now;
   const q = String(argText || '').trim();
   const all = isControlRoom_(ctx.source);
   const chat = chatId_(ctx.source);
-  const day = !q ? startOfDay_(now) : parsePastDate_(q, now);
+  // ดูบันทึก (ไม่ใส่วัน) = 7 วันล่าสุด + ลิงก์ไฟล์บันทึก
+  const recent = !q && o.recent ? addDays_(startOfDay_(now), -(o.recent - 1)) : null;
+  const day = recent ? null : !q ? startOfDay_(now) : parsePastDate_(q, now);
+  const cmdName = o.links ? 'ดูบันทึก' : 'บันทึกทีม';
+  const linkBody = o.links ? [fxSep_('lg'), fxSection_('📂 ลิงก์ไฟล์บันทึก')].concat(linkButtons_(sectionLinks_(NOTE_LINK_KEYS, true))) : [];
   // "บันทึกทีม พรุ่งนี้ประชุม 9 โมง" = จดนัด ไม่ใช่ค้น (คืน null → Main จดเป็นนัด)
   if (q && !day && findAppointments_(q, now).length) return null;
   if (!all && !noteGroupOn_(chat)) return withQuickReply_('📒 ' + NOTE_OFF_TEXT, ['นัดหมาย', 'ดูการเข้าพบ']);
   const mine = function (r) { return (all || r.groupId === chat) && r.kind !== 'คำสั่ง'; };
   const rows = [];
   let total = 0;
-  if (day) {
+  if (recent) {
+    scanNotes_(function (r) {
+      if (r.at < recent) return false;
+      if (mine(r)) { total++; if (rows.length < 25) rows.push(r); }
+      return true;
+    });
+  } else if (day) {
     const end = addDays_(day, 1);
     scanNotes_(function (r) {
       if (r.at >= end) return true;
@@ -7995,16 +8081,24 @@ function notesCommand_(argText, ctx) {
     total = rows.length;
   }
   const where = all ? 'ทุกกลุ่ม' : 'กลุ่มนี้';
-  const what = day ? (q ? fmtDateLong_(day) : 'วันนี้') : 'ค้น "' + truncate_(q, 30) + '"';
+  const what = recent ? o.recent + ' วันล่าสุด' : day ? (q ? fmtDateLong_(day) : 'วันนี้') : 'ค้น "' + truncate_(q, 30) + '"';
+  if (!rows.length && o.links) {
+    return fxMessage_('📒 ดูบันทึก · ' + what, fxBubble_({
+      title: '📒 ดูบันทึก · ' + what,
+      lines: [where + ' · ยังไม่มีการเข้าพบ/นัดที่จดไว้'],
+      body: [fxNote_('ยังไม่มีบันทึก' + (recent ? ' ' + o.recent + ' วันล่าสุด' : '') + 'ค่ะ · เล่าการเข้าพบลูกค้าในกลุ่มได้เลย น้องขุนศึกจดให้', FX.sub)].concat(linkBody),
+      footer: 'วันอื่น: ดูบันทึก เมื่อวาน · ดูบันทึก 3/12 · ค้น: ดูบันทึก <คำ>',
+    }));
+  }
   if (!rows.length) {
     return withQuickReply_('📒 ' + (day ? 'ไม่มีข้อความ' + (q ? 'วันที่ ' + fmtDate_(day) : 'วันนี้') : 'ไม่พบข้อความที่มี "' + truncate_(q, 30) + '" ') +
       'ใน' + where + 'ค่ะ\nดูวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12\nค้นคำ: บันทึกทีม <คำที่ต้องการ>', ['บันทึกทีม เมื่อวาน', 'นัดหมาย']);
   }
-  const list = day ? rows.slice().reverse() : rows;
+  const list = day && !recent ? rows.slice().reverse() : rows;
   const body = list.map(function (r) {
     const sub = [r.by, all && r.group ? '👥 ' + truncate_(r.group, 18) : ''].filter(Boolean).join(' · ');
     return fxBox_('horizontal', [
-      fxText_(day ? fmtTime_(r.at) : r.at.getDate() + '/' + (r.at.getMonth() + 1) + '\n' + fmtTime_(r.at),
+      fxText_(day && !recent ? fmtTime_(r.at) : r.at.getDate() + '/' + (r.at.getMonth() + 1) + '\n' + fmtTime_(r.at),
         { size: 'xs', color: FX.sub, flex: 2, wrap: true }),
       fxBox_('vertical', [
         fxText_((NOTE_ICON[r.kind] || '') + truncate_(r.text.replace(/\s*\n\s*/g, ' ⏎ '), 160), { size: 'sm', color: FX.text, wrap: true }),
@@ -8012,11 +8106,12 @@ function notesCommand_(argText, ctx) {
       ], { flex: 8 }),
     ], { margin: 'md', spacing: 'sm' });
   });
-  return fxMessage_('📒 บันทึกทีม · ' + what, fxBubble_({
-    title: '📒 บันทึกทีม · ' + what,
-    lines: [where + ' · ' + (day ? total + ' ข้อความ' + (total > rows.length ? ' (แสดง ' + rows.length + ' ล่าสุด)' : '') : 'พบ ' + total + (total >= 20 ? '+ (ล่าสุด 20)' : '') + ' ข้อความ')],
-    body: body,
-    footer: 'จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"' + (noteLink_() ? '\n📂 ' + noteLink_() : '') + '\nวันอื่น: บันทึกทีม เมื่อวาน · บันทึกทีม 3/12 · ค้น: บันทึกทีม <คำ>',
+  return fxMessage_('📒 ' + cmdName + ' · ' + what, fxBubble_({
+    title: '📒 ' + cmdName + ' · ' + what,
+    lines: [where + ' · ' + (day || recent ? total + ' ข้อความ' + (total > rows.length ? ' (แสดง ' + rows.length + ' ล่าสุด)' : '') : 'พบ ' + total + (total >= 20 ? '+ (ล่าสุด 20)' : '') + ' ข้อความ')],
+    body: body.concat(linkBody),
+    footer: 'จดเฉพาะการเข้าพบ/ติดตามลูกค้า + นัดหมาย ไว้ที่ชีท "บันทึกทีม"' + (noteLink_() && !o.links ? '\n📂 ' + noteLink_() : '') +
+      '\nวันอื่น: ' + cmdName + ' เมื่อวาน · ' + cmdName + ' 3/12 · ค้น: ' + cmdName + ' <คำ>',
   }));
 }
 
@@ -8631,7 +8726,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['announcegroups', 'autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['addorder', 'followorders', 'orderdone', 'ordercancel', 'announcegroups', 'autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
@@ -8906,6 +9001,157 @@ function friendsCard_(now) {
     title: '👤 ใครแอดน้องขุนศึกบ้าง', lines: ['ข้อมูล ณ ' + fmtDayTime_(now)], body: body,
     footer: 'แท็บ "' + FRIEND_SHEET + '" ในชีทบอท = รายชื่อเต็ม + userId',
   }));
+}
+
+// ---------- Orders.gs ----------
+/**
+ * งานที่ต้องส่ง (สั่งจากห้องสั่งการ / ห้องขุนศึก)
+ *  - ห้องสั่งการ: สั่งงาน <งาน> [กำหนดส่ง]  (หลายงานพิมพ์บรรทัดละงาน) → จด + แจ้งทุกกลุ่ม @All พร้อมลิงก์
+ *  - ทุกกลุ่ม:    การส่งงาน → งานค้างส่ง + กำหนดส่ง + ปุ่มไฟล์ข้อมูลลูกปลา / ผลการเลี้ยง
+ *  - ห้องสั่งการ: ติดตามงานค้างส่ง [เลขกลุ่ม] → แจ้งซ้ำทุกกลุ่ม @All · ส่งครบ 2 / ยกเลิกงาน 2
+ * เก็บที่ชีท "งานสั่งการ" ในสเปรดชีตของบอท
+ */
+
+const ORDER_SHEET = 'งานสั่งการ';
+const ORDER_HEADERS = ['ID', 'งาน', 'กำหนดส่ง', 'สถานะ', 'สั่งโดย', 'สั่งเมื่อ', 'ปิดเมื่อ', 'ปิดโดย'];
+const ORDER_OPEN = 'ค้างส่ง';
+const ORDER_DONE = 'ส่งครบ';
+const ORDER_CANCEL = 'ยกเลิก';
+
+function readOrders_() {
+  return rows_(sheet_(ORDER_SHEET, ORDER_HEADERS)).map(function (r) {
+    const v = r.v;
+    return { row: r.row, id: Number(v[0]), text: String(v[1] || ''), due: toDate_(v[2]), status: String(v[3] || ORDER_OPEN),
+      by: String(v[4] || ''), at: toDate_(v[5]) };
+  });
+}
+
+/** งานค้างส่ง เรียงตามกำหนดส่ง (ไม่มีกำหนด ไว้ท้าย) */
+function pendingOrders_() {
+  try {
+    return readOrders_().filter(function (o) { return o.status === ORDER_OPEN; }).sort(function (a, b) {
+      return (a.due ? a.due.getTime() : Infinity) - (b.due ? b.due.getTime() : Infinity) || a.id - b.id;
+    });
+  } catch (e) {
+    console.error('อ่านงานสั่งการ: ' + (e && e.message || e));
+    return [];
+  }
+}
+
+/** "ส่งลูกปลา ภายในศุกร์นี้" → กำหนดส่ง = วันที่อ่านได้ (ไม่มี = ไม่กำหนด) */
+function orderDue_(text, now) {
+  const w = whenLine_(String(text || '').replace(/[๐-๙]/g, function (c) { return String(c.charCodeAt(0) - 0x0E50); })
+    .replace(/(ภายใน|ก่อน|ไม่เกิน)(?=\S)/g, '$1 ').replace(/\s+/g, ' ').trim(), now);
+  return w.date && !w.past ? startOfDay_(w.date) : null;
+}
+
+/** "กำหนดส่ง ศ. 11 ธ.ค. · อีก 7 วัน" / "เลยกำหนด 2 วัน" */
+function orderDueText_(o, now) {
+  if (!o.due) return 'ไม่กำหนดวันส่ง';
+  const d = dayDiff_(o.due, now);
+  return 'กำหนดส่ง ' + fmtDate_(o.due) + ' · ' + (d > 1 ? 'อีก ' + d + ' วัน' : d === 1 ? 'พรุ่งนี้' : d === 0 ? 'วันนี้' : 'เลยกำหนด ' + (-d) + ' วัน');
+}
+
+/** ห้องสั่งการ: สั่งงาน <งาน> — จด แล้วแจ้งทุกกลุ่ม @All */
+function addOrdersCommand_(ctx, text) {
+  if (!adminAllowed_(ctx)) return null;
+  const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s*/, '').trim(); }).filter(Boolean);
+  if (!lines.length) {
+    return 'พิมพ์ สั่งงาน ตามด้วยงานที่ต้องส่งค่ะ เช่น\nสั่งงาน ส่งข้อมูลลูกปลา ภายในศุกร์นี้\n(หลายงานพิมพ์บรรทัดละงาน · ใส่วันที่ = กำหนดส่ง)';
+  }
+  const by = ctx.senderInfo().name;
+  const added = withLock_(function () {
+    const sh = sheet_(ORDER_SHEET, ORDER_HEADERS);
+    let id = nextId_(sh);
+    return lines.slice(0, 10).map(function (line) {
+      const o = { id: id++, text: truncate_(line, 300), due: orderDue_(line, ctx.now), status: ORDER_OPEN, by: by, at: ctx.now };
+      sh.appendRow([o.id, sheetText_(o.text), o.due || '', o.status, o.by, o.at, '', '']);
+      return o;
+    });
+  });
+  const sent = broadcastOrders_(added, ctx, '📤 งานที่ต้องส่ง');
+  return '✅ จดงานที่ต้องส่งแล้วค่ะ\n' + added.map(function (o) { return '#' + o.id + ' ' + truncate_(o.text, 80) + '\n   ' + orderDueText_(o, ctx.now); }).join('\n') +
+    '\n\n' + sent + '\n\nดูงาน: การส่งงาน · แจ้งซ้ำ: ติดตามงานค้างส่ง · ส่งครบแล้ว: ส่งครบ ' + added[0].id;
+}
+
+/** ข้อความ @All รายการงาน + ลิงก์ไฟล์ลูกปลา/ผลการเลี้ยง → กลุ่มประกาศ (หรือทุกกลุ่ม / เฉพาะกลุ่มที่ระบุ) */
+function broadcastOrders_(list, ctx, head, only) {
+  const now = ctx.now;
+  const text = ['@All ' + head].concat(list.map(function (o, i) {
+    const late = o.due && dayDiff_(o.due, now) < 0;
+    return (i + 1) + ') ' + o.text + '\n   ' + (late ? '⚠️ ' : '🗓️ ') + orderDueText_(o, now);
+  })).concat([''], linkLines_(sectionLinks_(SUBMIT_LINK_KEYS, false)), ['ดูงานทั้งหมด พิมพ์: การส่งงาน']).join('\n');
+  const groups = only || (announceGroups_().length ? announceGroups_() : null);
+  return broadcast_([reminderMessage_(text.replace(/\n{3,}/g, '\n\n'))], 'แจ้งงาน', { only: groups, hint: 'ส่งเฉพาะกลุ่ม: ติดตามงานค้างส่ง 2 3' });
+}
+
+/** ทุกกลุ่ม: การส่งงาน — งานค้างส่ง + ปุ่มไฟล์ */
+function ordersCard_(now, control) {
+  const list = pendingOrders_();
+  const body = [];
+  if (!list.length) body.push(fxNote_('ยังไม่มีงานค้างส่งค่ะ 🎉', FX.green));
+  list.slice(0, 15).forEach(function (o, i) {
+    const d = o.due ? dayDiff_(o.due, now) : null;
+    const color = d === null ? FX.sub : d < 0 ? FX.red : d <= 1 ? '#B45309' : FX.green;
+    body.push(fxBox_('horizontal', [
+      fxText_('#' + o.id, { size: 'xs', color: FX.muted, flex: 1 }),
+      fxBox_('vertical', [
+        fxText_(o.text, { size: 'sm', color: FX.text, wrap: true }),
+        fxText_((d !== null && d < 0 ? '⚠️ ' : '🗓️ ') + orderDueText_(o, now), { size: 'xs', color: color, wrap: true }),
+      ], { flex: 8 }),
+    ], { margin: i ? 'md' : 'none', spacing: 'sm' }));
+  });
+  if (list.length > 15) body.push(fxNote_('และอีก ' + (list.length - 15) + ' งาน'));
+  body.push(fxSep_('lg'));
+  body.push(fxSection_('ไฟล์สำหรับส่งงาน'));
+  linkButtons_(sectionLinks_(SUBMIT_LINK_KEYS, false)).forEach(function (b) { body.push(b); });
+  return fxMessage_('📤 การส่งงาน · ค้างส่ง ' + list.length + ' งาน', fxBubble_({
+    title: '📤 การส่งงาน',
+    lines: [list.length ? 'งานค้างส่ง ' + list.length + ' งาน · ตามที่หัวหน้าสั่งไว้' : 'งานที่หัวหน้าสั่งไว้'],
+    body: body,
+    footer: control
+      ? 'สั่งงานเพิ่ม: สั่งงาน <งาน> ภายใน 10/12 · ปิดงาน: ส่งครบ 2 · ยกเลิกงาน 2\nแจ้งทุกกลุ่ม + @All: ติดตามงานค้างส่ง'
+      : 'กรอกข้อมูลในไฟล์ด้านบน (ล็อกอินบัญชีบริษัท) · ดูบันทึก: ดูบันทึก',
+  }));
+}
+
+/** ห้องสั่งการ: ติดตามงานค้างส่ง [เลข/ชื่อกลุ่ม] */
+function followOrdersCommand_(ctx, argText) {
+  if (!adminAllowed_(ctx)) return null;
+  const list = pendingOrders_();
+  if (!list.length) return '🎉 ไม่มีงานค้างส่งค่ะ\nสั่งงานใหม่: สั่งงาน <งาน> ภายใน 10/12';
+  let only = null;
+  const q = String(argText || '').trim();
+  if (q) {
+    const r = resolveGroupList_(q);
+    if (r.error) return r.error + '\n\nยังไม่ได้ส่งค่ะ · รูปแบบ: ติดตามงานค้างส่ง 2 3';
+    only = r.all ? null : r.ids;
+  }
+  return broadcastOrders_(list.slice(0, 15), ctx, '⏰ ติดตามงานค้างส่ง ' + list.length + ' งาน', only);
+}
+
+/** ห้องสั่งการ: ส่งครบ 2 3 / ยกเลิกงาน 2 */
+function closeOrdersCommand_(ctx, args, status) {
+  if (!adminAllowed_(ctx)) return null;
+  const ids = parseIds_(args);
+  if (!ids.length) return 'ใส่เลขงานด้วยค่ะ เช่น ' + (status === ORDER_DONE ? 'ส่งครบ 2' : 'ยกเลิกงาน 2') + ' (ดูเลข: การส่งงาน)';
+  const by = ctx.senderInfo().name;
+  const done = [];
+  const miss = [];
+  withLock_(function () {
+    const sh = sheet_(ORDER_SHEET, ORDER_HEADERS);
+    const all = readOrders_();
+    ids.forEach(function (id) {
+      const o = all.find(function (x) { return x.id === id && x.status === ORDER_OPEN; });
+      if (!o) { miss.push(id); return; }
+      sh.getRange(o.row, 4, 1, 5).setValues([[status, o.by, o.at, ctx.now, by]]);
+      done.push(o);
+    });
+  });
+  const lines = done.map(function (o) { return (status === ORDER_DONE ? '✅ ส่งครบ' : '🗑️ ยกเลิก') + ' #' + o.id + ' ' + truncate_(o.text, 60); });
+  if (miss.length) lines.push('⚠️ ไม่พบงานค้างส่ง #' + miss.join(', #') + ' (ดูเลข: การส่งงาน)');
+  const left = pendingOrders_().length;
+  return lines.join('\n') + (done.length ? '\nเหลืองานค้างส่ง ' + left + ' งาน' : '');
 }
 
 // ---------- Schedule.gs ----------
@@ -9363,6 +9609,7 @@ function handleMessage_(ev, source, registered, note) {
     now: now_(),
     source: source,
     mentions: stripped.mentions,
+    multiline: stripped.multiline,
     sender: null,
   };
   ctx.senderInfo = function () {
@@ -9457,7 +9704,7 @@ function runCommand_(p, ctx) {
   switch (p.cmd) {
     case 'help':
       return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา']);
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูบันทึก', 'การส่งงาน', 'ลิงก์']);
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -9612,14 +9859,32 @@ function runCommand_(p, ctx) {
       return VISIT_HELP_TEXT;
 
     case 'formlinks':
-      return teamLinksMessage_(TEAM_LINK_KEYS);
+      return teamLinkSectionsMessage_();
+
+    case 'viewnotes':
+      return notesCommand_(p.argText, ctx, { recent: 7, links: true });
+
+    case 'orders':
+      return ordersCard_(ctx.now, isControlRoom_(ctx.source));
+
+    case 'addorder':
+      return addOrdersCommand_(ctx, String(ctx.multiline || p.argText).replace(/^\s*[\/!]?สั่งงาน\s*/, ''));
+
+    case 'followorders':
+      return followOrdersCommand_(ctx, p.argText);
+
+    case 'orderdone':
+      return closeOrdersCommand_(ctx, p.args, ORDER_DONE);
+
+    case 'ordercancel':
+      return closeOrdersCommand_(ctx, p.args, ORDER_CANCEL);
 
     case 'sendformlinks': {
       if (!isControlRoom_(ctx.source)) return null;
       const sp = splitGroupArg_(p.argText);
       if (sp.error) return sp.error;
       if (sp.rest) return groupNotFoundText_(sp.rest);
-      const links = teamLinksMessage_(TEAM_LINK_KEYS);
+      const links = teamLinkSectionsMessage_();
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
       return sendOrBroadcast_(sp, [links], 'ลิงก์ไฟล์ทีม');
     }
@@ -9945,12 +10210,13 @@ const HELP_TEXT = [
   '• บันทึกทีม <คำ> — ค้นการเข้าพบ/นัดที่จดไว้',
   '• ยกเลิกบันทึก — ลบที่น้องขุนศึกจดผิด (ของตัวเอง ภายใน 1 ชม.)',
   '',
-  '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
-  '• ดูรายงาน · ไฟล์เข้าพบ — 1. บันทึกการเข้าพบลูกค้า',
-  '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
-  '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ไฟล์กำหนดการ — 4. ไฟล์จดบันทึกกำหนดการ',
-  '• ลิงก์ — รวมทุกไฟล์',
+  '🔗 ลิงก์ไฟล์ทีม (OneDrive) — พิมพ์ ลิงก์ = รวม 3 ส่วน',
+  '1. 📒 ดูบันทึก — บันทึก 7 วันที่ผ่านมา + ลิงก์ไฟล์บันทึก',
+  '   (ไฟล์เข้าพบ · ไฟล์กำหนดการ · โฟลเดอร์บันทึก)',
+  '2. 📤 การส่งงาน — งานที่หัวหน้าสั่งไว้ + กำหนดส่ง',
+  '   + ลิงก์ข้อมูลลูกปลา / ผลการเลี้ยง',
+  '3. ⏰ ติดตามงานค้างส่ง — หัวหน้าทวงงานค้างส่ง น้องขุนศึกแจ้งทุกกลุ่ม + @All',
+  '• เปิดไฟล์เดียว: ดูรายงาน (ไฟล์เข้าพบ) · ไฟล์กำหนดการ · ข้อมูลลูกปลา · ผลการเลี้ยง',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิด + นัดวันนี้ให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
@@ -9995,6 +10261,13 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '  (เตือนอัตโนมัติ: แท็บแจ้งเตือน ใส่ข้อความ {ราคาปลาขาด})',
   '• ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>',
   '• ส่งไฟล์ Fish_Price_Record.xlsx ในห้องนี้ = นำเข้าราคาปลา',
+  '',
+  '📤 งานที่ต้องส่ง',
+  '• สั่งงาน ส่งข้อมูลลูกปลา ภายใน 10/12 — จด + แจ้งทุกกลุ่ม @All',
+  '  (หลายงานพิมพ์บรรทัดละงาน · มีวันที่ = กำหนดส่ง)',
+  '• การส่งงาน — ดูงานค้างส่ง + ลิงก์',
+  '• ติดตามงานค้างส่ง — แจ้งซ้ำทุกกลุ่ม + @All (ติดตามงานค้างส่ง 2 3 = เฉพาะกลุ่ม)',
+  '• ส่งครบ 2 · ยกเลิกงาน 2',
   '',
   '🗓️ แผนงานประจำ',
   '• แผน — ดูแผน · แผน <รายการ> — ตั้งแผน',

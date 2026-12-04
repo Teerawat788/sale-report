@@ -241,6 +241,7 @@ function handleMessage_(ev, source, registered, note) {
     now: now_(),
     source: source,
     mentions: stripped.mentions,
+    multiline: stripped.multiline,
     sender: null,
   };
   ctx.senderInfo = function () {
@@ -335,7 +336,7 @@ function runCommand_(p, ctx) {
   switch (p.cmd) {
     case 'help':
       return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูรายงาน', 'ผลการเลี้ยง', 'ข้อมูลลูกปลา']);
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูบันทึก', 'การส่งงาน', 'ลิงก์']);
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -490,14 +491,32 @@ function runCommand_(p, ctx) {
       return VISIT_HELP_TEXT;
 
     case 'formlinks':
-      return teamLinksMessage_(TEAM_LINK_KEYS);
+      return teamLinkSectionsMessage_();
+
+    case 'viewnotes':
+      return notesCommand_(p.argText, ctx, { recent: 7, links: true });
+
+    case 'orders':
+      return ordersCard_(ctx.now, isControlRoom_(ctx.source));
+
+    case 'addorder':
+      return addOrdersCommand_(ctx, String(ctx.multiline || p.argText).replace(/^\s*[\/!]?สั่งงาน\s*/, ''));
+
+    case 'followorders':
+      return followOrdersCommand_(ctx, p.argText);
+
+    case 'orderdone':
+      return closeOrdersCommand_(ctx, p.args, ORDER_DONE);
+
+    case 'ordercancel':
+      return closeOrdersCommand_(ctx, p.args, ORDER_CANCEL);
 
     case 'sendformlinks': {
       if (!isControlRoom_(ctx.source)) return null;
       const sp = splitGroupArg_(p.argText);
       if (sp.error) return sp.error;
       if (sp.rest) return groupNotFoundText_(sp.rest);
-      const links = teamLinksMessage_(TEAM_LINK_KEYS);
+      const links = teamLinkSectionsMessage_();
       if (typeof links === 'string' && /^ยังไม่ได้ตั้งลิงก์/.test(links)) return links;
       return sendOrBroadcast_(sp, [links], 'ลิงก์ไฟล์ทีม');
     }
@@ -823,12 +842,13 @@ const HELP_TEXT = [
   '• บันทึกทีม <คำ> — ค้นการเข้าพบ/นัดที่จดไว้',
   '• ยกเลิกบันทึก — ลบที่น้องขุนศึกจดผิด (ของตัวเอง ภายใน 1 ชม.)',
   '',
-  '🔗 ลิงก์ไฟล์ทีม (OneDrive)',
-  '• ดูรายงาน · ไฟล์เข้าพบ — 1. บันทึกการเข้าพบลูกค้า',
-  '• ผลการเลี้ยง — 2. ไฟล์กรอกผลการเลี้ยงปลา',
-  '• ข้อมูลลูกปลา — 3. ไฟล์กรอกข้อมูลลูกปลา',
-  '• ไฟล์กำหนดการ — 4. ไฟล์จดบันทึกกำหนดการ',
-  '• ลิงก์ — รวมทุกไฟล์',
+  '🔗 ลิงก์ไฟล์ทีม (OneDrive) — พิมพ์ ลิงก์ = รวม 3 ส่วน',
+  '1. 📒 ดูบันทึก — บันทึก 7 วันที่ผ่านมา + ลิงก์ไฟล์บันทึก',
+  '   (ไฟล์เข้าพบ · ไฟล์กำหนดการ · โฟลเดอร์บันทึก)',
+  '2. 📤 การส่งงาน — งานที่หัวหน้าสั่งไว้ + กำหนดส่ง',
+  '   + ลิงก์ข้อมูลลูกปลา / ผลการเลี้ยง',
+  '3. ⏰ ติดตามงานค้างส่ง — หัวหน้าทวงงานค้างส่ง น้องขุนศึกแจ้งทุกกลุ่ม + @All',
+  '• เปิดไฟล์เดียว: ดูรายงาน (ไฟล์เข้าพบ) · ไฟล์กำหนดการ · ข้อมูลลูกปลา · ผลการเลี้ยง',
   '',
   '⏰ ทุกเช้า 7:30 (จ.–ส.) น้องขุนศึกสรุปยอด + วันเกิด + นัดวันนี้ให้เองค่ะ',
   '   ส่งทุกกลุ่มที่มีน้องขุนศึก · กลุ่มไหนไม่ต้องการ พิมพ์ ไม่รับข้อความเช้า',
@@ -873,6 +893,13 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '  (เตือนอัตโนมัติ: แท็บแจ้งเตือน ใส่ข้อความ {ราคาปลาขาด})',
   '• ส่งเฉพาะกลุ่ม: ใส่ชื่อกลุ่มต่อท้าย เช่น ส่งยอด <ชื่อกลุ่ม>',
   '• ส่งไฟล์ Fish_Price_Record.xlsx ในห้องนี้ = นำเข้าราคาปลา',
+  '',
+  '📤 งานที่ต้องส่ง',
+  '• สั่งงาน ส่งข้อมูลลูกปลา ภายใน 10/12 — จด + แจ้งทุกกลุ่ม @All',
+  '  (หลายงานพิมพ์บรรทัดละงาน · มีวันที่ = กำหนดส่ง)',
+  '• การส่งงาน — ดูงานค้างส่ง + ลิงก์',
+  '• ติดตามงานค้างส่ง — แจ้งซ้ำทุกกลุ่ม + @All (ติดตามงานค้างส่ง 2 3 = เฉพาะกลุ่ม)',
+  '• ส่งครบ 2 · ยกเลิกงาน 2',
   '',
   '🗓️ แผนงานประจำ',
   '• แผน — ดูแผน · แผน <รายการ> — ตั้งแผน',
