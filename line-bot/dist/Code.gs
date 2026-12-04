@@ -211,6 +211,7 @@ const COMMANDS = {
   viewnotes: ['ดูบันทึก', 'บันทึกที่ผ่านมา', 'ลิงก์บันทึก', 'ลิงค์บันทึก'],
   orders: ['การส่งงาน', 'ส่งงาน', 'งานที่ต้องส่ง', 'งานค้างส่ง', 'ดูงานค้างส่ง'],
   addorder: ['สั่งงาน'],
+  noteorder: ['จดงาน', 'จดงานส่ง', 'สั่งงานเงียบ'],
   followorders: ['ติดตามงานค้างส่ง', 'ตามงานค้างส่ง', 'ทวงงาน'],
   orderdone: ['ส่งครบ', 'งานส่งครบ', 'ปิดงานส่ง'],
   ordercancel: ['ยกเลิกงาน', 'ลบงานส่ง'],
@@ -8726,7 +8727,7 @@ const DM_UNKNOWN_TEXT = '🙏 น้องขุนศึกยังไม่�
   'ลองพิมพ์ เช่น ยอดขาย · F3 · ชื่อเซลส์ · ชื่อลูกค้า\nหรือพิมพ์ เมนู ดูคำสั่งทั้งหมด';
 
 /** คำสั่งผู้ดูแล — แชทส่วนตัวที่ใช้ไม่ได้ บอกให้รู้แทนการเงียบ */
-const ADMIN_ONLY_CMDS = ['addorder', 'followorders', 'orderdone', 'ordercancel', 'announcegroups', 'autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
+const ADMIN_ONLY_CMDS = ['addorder', 'noteorder', 'followorders', 'orderdone', 'ordercancel', 'announcegroups', 'autoannounce', 'setlink', 'notelink', 'notegroups', 'noteon', 'noteoff', 'sendsales', 'sendbirthday', 'sendvisithelp', 'sendformlinks', 'importsales', 'brief', 'groups',
   'holidays', 'delholiday', 'whoami', 'registerupload', 'setmain', 'sendprices', 'remindprices'];
 
 // ---------------------------------------------------------------- ควบคุมการเข้าถึง (ข้อมูลองค์กร)
@@ -9053,11 +9054,13 @@ function orderDueText_(o, now) {
 }
 
 /** ห้องสั่งการ: สั่งงาน <งาน> — จด แล้วแจ้งทุกกลุ่ม @All */
-function addOrdersCommand_(ctx, text) {
+function addOrdersCommand_(ctx, text, quiet) {
   if (!adminAllowed_(ctx)) return null;
   const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s*/, '').trim(); }).filter(Boolean);
   if (!lines.length) {
-    return 'พิมพ์ สั่งงาน ตามด้วยงานที่ต้องส่งค่ะ เช่น\nสั่งงาน ส่งข้อมูลลูกปลา ภายในศุกร์นี้\n(หลายงานพิมพ์บรรทัดละงาน · ใส่วันที่ = กำหนดส่ง)';
+    const w = quiet ? 'จดงาน' : 'สั่งงาน';
+    return 'พิมพ์ ' + w + ' ตามด้วยงานที่ต้องส่งค่ะ เช่น\n' + w + ' ส่งข้อมูลลูกปลา ภายในศุกร์นี้\n(หลายงานพิมพ์บรรทัดละงาน · ใส่วันที่ = กำหนดส่ง' +
+      (quiet ? ' · จดไว้ก่อน ยังไม่แจ้งกลุ่ม)' : ' · แจ้งกลุ่ม @All ทันที)');
   }
   const by = ctx.senderInfo().name;
   const added = withLock_(function () {
@@ -9069,6 +9072,12 @@ function addOrdersCommand_(ctx, text) {
       return o;
     });
   });
+  const list = added.map(function (o) { return '#' + o.id + ' ' + truncate_(o.text, 80) + '\n   ' + orderDueText_(o, ctx.now); }).join('\n');
+  // จดงาน = จำไว้ก่อน ยังไม่แจ้งกลุ่ม → พร้อมแล้วพิมพ์ ติดตามงานค้างส่ง
+  if (quiet) {
+    return '📝 จดงานไว้แล้วค่ะ (ยังไม่แจ้งกลุ่ม)\n' + list +
+      '\n\nพร้อมแจ้งทีม: ติดตามงานค้างส่ง (ส่งทุกงานค้าง + @All)\nดูงาน: การส่งงาน · ยกเลิก: ยกเลิกงาน ' + added[0].id;
+  }
   const sent = broadcastOrders_(added, ctx, '📤 งานที่ต้องส่ง');
   return '✅ จดงานที่ต้องส่งแล้วค่ะ\n' + added.map(function (o) { return '#' + o.id + ' ' + truncate_(o.text, 80) + '\n   ' + orderDueText_(o, ctx.now); }).join('\n') +
     '\n\n' + sent + '\n\nดูงาน: การส่งงาน · แจ้งซ้ำ: ติดตามงานค้างส่ง · ส่งครบแล้ว: ส่งครบ ' + added[0].id;
@@ -9870,6 +9879,9 @@ function runCommand_(p, ctx) {
     case 'addorder':
       return addOrdersCommand_(ctx, String(ctx.multiline || p.argText).replace(/^\s*[\/!]?สั่งงาน\s*/, ''));
 
+    case 'noteorder':
+      return addOrdersCommand_(ctx, String(ctx.multiline || p.argText).replace(/^\s*[\/!]?(?:จดงานส่ง|จดงาน|สั่งงานเงียบ)\s*/, ''), true);
+
     case 'followorders':
       return followOrdersCommand_(ctx, p.argText);
 
@@ -10265,6 +10277,7 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '📤 งานที่ต้องส่ง',
   '• สั่งงาน ส่งข้อมูลลูกปลา ภายใน 10/12 — จด + แจ้งทุกกลุ่ม @All',
   '  (หลายงานพิมพ์บรรทัดละงาน · มีวันที่ = กำหนดส่ง)',
+  '• จดงาน <งาน> — จำไว้ก่อน ยังไม่แจ้งกลุ่ม (พร้อมแล้วพิมพ์ ติดตามงานค้างส่ง)',
   '• การส่งงาน — ดูงานค้างส่ง + ลิงก์',
   '• ติดตามงานค้างส่ง — แจ้งซ้ำทุกกลุ่ม + @All (ติดตามงานค้างส่ง 2 3 = เฉพาะกลุ่ม)',
   '• ส่งครบ 2 · ยกเลิกงาน 2',
@@ -10280,6 +10293,7 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '• ตั้งลิงก์ เข้าพบ/กำหนดการ/ผลการเลี้ยง/ลูกปลา <ลิงก์>',
   '  ตั้งลิงก์ไฟล์จากมือถือได้ · ตั้งลิงก์ = ดูว่าตั้งอะไรแล้ว',
   '• ประกาศที่มีวัน/เวลา = จดเป็นนัดของทุกกลุ่ม',
+  '• จำไว้เฉยๆ ไม่ส่งกลุ่ม: ขึ้นต้นด้วย จด เช่น จดนัด พรุ่งนี้ 10 โมง ประชุม · จด <เรื่อง>',
   '• ไฟล์: ชีท "บันทึกทีม" และ "นัดหมาย" ในสเปรดชีตของบอท',
   '',
   '💬 พิมพ์คำถามได้เลย ไม่ต้องแท็ก',
