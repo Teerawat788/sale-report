@@ -34,6 +34,16 @@ body{width:1080px;background:#EEF2F7;font-family:L,S,'Noto Color Emoji',sans-ser
 .c6 .n{background:#B45309}.c6 .c{background:#FDF1E3;color:#7A3A06}.c6 .c small{color:#9A5B22}
 .foot{margin:4px 32px 34px;background:#FFF7E6;border:2px solid #F5C26B;border-radius:18px;padding:20px 26px;font-size:25px;line-height:1.5;color:#5B4511}
 .foot b{color:#3D2E08}
+.steps{background:#E0F4F8;border-radius:14px;padding:12px 16px;margin:8px 0}
+.st{display:flex;gap:14px;align-items:flex-start;font-size:26px;line-height:1.4;padding:6px 0}
+.st span{flex:none;width:38px;height:38px;border-radius:50%;background:#0E7490;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:24px;margin-top:2px}
+.k{background:#fff;border-radius:8px;padding:0 8px;color:#0B4F63}
+.ex2{display:flex;gap:14px;margin:6px 0 8px}
+.ex{flex:1;background:#0F2A3A;border-radius:14px;padding:12px 16px;color:#E6F6FA}
+.eh{font-size:21px;color:#8FD3E4;font-weight:600;margin-bottom:4px}
+.ex pre{font-family:L,S,monospace;font-size:26px;line-height:1.35;white-space:pre-wrap;font-weight:600}
+.rules{font-size:23px;line-height:1.45;color:#374151;background:#F7F9FB;border-radius:12px;padding:10px 16px;margin-bottom:4px}
+.rules div{padding:2px 0}
 </style></head><body>
 <div class="head">
   <div class="k">🤖 น้องขุนศึก · สำหรับทีมขาย</div>
@@ -68,10 +78,31 @@ body{width:1080px;background:#EEF2F7;font-family:L,S,'Noto Color Emoji',sans-ser
   <div class="hint">หัวหน้าทวงงานด้วย @All · ส่งครบแล้วหัวหน้าจะปิดงานให้</div>
 </div>
 
-<div class="card c5"><div class="t"><div class="n">5</div><h2>🐟 ราคาปลา</h2></div>
-  <div class="row"><div class="c">ราคาปลา<small>ราคาปลา F5 · ราคาปลานิล</small></div><div class="d">ราคาทุกเขต / รายเขต / รายชนิด</div></div>
-  <div class="row"><div class="c">วิธีกรอกราคา</div><div class="d">บอทส่งฟอร์มพร้อมราคาล่าสุด<br><b>คัดลอก → แก้ตัวเลข → ส่ง</b></div></div>
-  <div class="row"><div class="c">ราคาปลานิล ย้อนหลัง<small>กราฟปลานิล</small></div><div class="d">กราฟแท่งราคาย้อนหลัง สีละเขต</div></div>
+<div class="card c5"><div class="t"><div class="n">5</div><h2>🐟 ราคาปลา · วิธีกรอกรายเขต</h2></div>
+  <div class="row"><div class="c">ราคาปลา<small>ราคาปลา F5 · ราคาปลานิล</small></div><div class="d">ดูราคาทุกเขต / รายเขต / รายชนิด<br>+ เขตไหนยังไม่กรอก</div></div>
+  <div class="steps">
+    <div class="st"><span>1</span><div>พิมพ์ <b class="k">วิธีกรอกราคา F3</b> (ใส่เขตของตัวเอง)<br>บอทส่งฟอร์มเขต F3 พร้อมราคาล่าสุด</div></div>
+    <div class="st"><span>2</span><div><b>กดค้าง → คัดลอก</b> ฟอร์มนั้น แล้ว<b>แก้ตัวเลข</b>ราคา</div></div>
+    <div class="st"><span>3</span><div><b>ส่ง</b>ในกลุ่ม = บันทึกราคาทุกปลาของเขตนั้น ✅</div></div>
+  </div>
+  <div class="ex2">
+    <div class="ex"><div class="eh">ตัวอย่าง: หลายปลาในเขตเดียว</div><pre>ราคา F3
+ปลานิล
+600-700:58
+700-800:60
+ปลากะพงเป็น
+400-500:100
+500-600:105</pre></div>
+    <div class="ex"><div class="eh">ตัวอย่าง: ปลาเดียว</div><pre>ราคา ปลากะพงตาย F5
+400-500:85
+500-600:90</pre><div class="eh" style="margin-top:10px">ราคาเดียวทุกไซส์</div><pre>ราคา ปลาทับทิม F4 ทุกไซส์:85</pre></div>
+  </div>
+  <div class="rules">
+    <div>📍 <b>เขต</b> F1 เหนือ · F2 อีสาน · F3 ตะวันออก · F4 กลาง · F5 ใต้</div>
+    <div>📏 <b>ไซส์:ราคา</b> บรรทัดละไซส์ · กะพง/นิล/ทับทิม/ช่อน 400-500 … 1.1-2 · 2kg … · กบ/ดุก/สลิด 2ตัว … 5ตัว</div>
+    <div>⚠️ กะพงต้องบอก <b>เป็น</b> หรือ <b>ตาย</b> · 1 ข้อความ = 1 เขต · ส่งซ้ำ = แก้ราคา</div>
+  </div>
+  <div class="row"><div class="c">คู่มือราคาปลา<small>ราคาปลานิล ย้อนหลัง · กราฟปลานิล</small></div><div class="d">ชนิดปลา/ไซส์ทั้งหมด<br>/ กราฟราคาย้อนหลัง สีละเขต</div></div>
 </div>
 
 <div class="card c4"><div class="t"><div class="n">6</div><h2>🔗 บันทึก · ลิงก์ · อื่นๆ</h2></div>
