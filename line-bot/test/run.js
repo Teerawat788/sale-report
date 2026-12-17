@@ -684,6 +684,20 @@ test('ไฟล์รายเขตวันถัดไป → ยอดรา
   assert.doesNotMatch(d, /F1/);
 });
 
+test('รายเขต → วันที่มีแต่ไฟล์รายลูกค้า (ไม่มีบาท) → รายเขต: มูลค่าไม่ถูกนับซ้ำ', () => {
+  const bot = createBot({ now: D(2026, 12, 10, 9), props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine', IMPORT_FOLDER_ID: 'x' } });
+  bot.ctx.setupSalesSheets();
+  bot.sendFile('data - 2026-12-10T053525.xlsx', zoneTable(200, 6000000), { groupId: 'Cmine' });
+  bot.setNow(D(2026, 12, 12, 9));
+  bot.sendFile('data - 2026-12-12T053525.xlsx', [MTD_HEAD,
+    ['ก', 'TFM Fish5 South', 'ก', 'TFM Fish5 South', '1', 'ฟาร์มสมมติ', 'Fish', 250]], { groupId: 'Cmine' });
+  bot.setNow(D(2026, 12, 15, 9));
+  bot.sendFile('data - 2026-12-15T053525.xlsx', zoneTable(300, 9000000), { groupId: 'Cmine' });
+  const f5 = bot.say('F5', { groupId: 'Cmain' });
+  assert.match(f5, /ทำได้ · 300\.0 · 9\.00\n/, 'มูลค่าสะสม = ไฟล์รายเขตล่าสุด ไม่ใช่ 6 + 9');
+  assert.match(bot.say('ยอด', { groupId: 'Cmain' }), /ทำได้ · 414\.1 · 12\.64/); // F1 114.14 + F5 300 · 3.64 + 9.00
+});
+
 test('ไฟล์รายลูกค้าแล้วตามด้วยไฟล์รายเขต: ยอดเขตถูก, ลูกค้าบอกวันที่ข้อมูลเดิม', () => {
   const bot = mtdBot(); // data_18 รายลูกค้า (F1 55.2, F3 307.46, F4 165.6)
   bot.say('อัปเดตยอด');

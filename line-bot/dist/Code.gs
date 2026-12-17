@@ -2221,18 +2221,22 @@ function mtdToDailyRows_(snaps, now) {
     let prev = null;
     let prevHasAmt = false;
     let prevMonth = '';
+    // มูลค่าสะสมจากไฟล์ล่าสุดที่มีคอลัมน์บาท — วันที่มีแต่ไฟล์รายลูกค้า (ไม่มีบาท) ต้องไม่ทำให้มูลค่าถูกนับซ้ำ
+    let lastAmt = {};
     series.forEach(function (x) {
       const d = new Date(x.t);
       const mk = monthKey_(d);
-      if (mk !== prevMonth) { prev = null; prevMonth = mk; }
+      if (mk !== prevMonth) { prev = null; lastAmt = {}; prevMonth = mk; }
       const firstOk = !prev && isFirstWorkingDay_(d);
       const cur = x.map;
-      const keys = Object.keys(cur).concat(prev ? Object.keys(prev).filter(function (k) { return !(k in cur); }) : []);
+      const extraKeys = (prev ? Object.keys(prev) : []).concat(x.hasAmt ? Object.keys(lastAmt) : []);
+      const keys = uniq_(Object.keys(cur).concat(extraKeys.filter(function (k) { return !(k in cur); })));
       keys.forEach(function (k) {
-        const c = cur[k] || { team: prev[k].team, sales: prev[k].sales, customer: prev[k].customer, ton: 0, amount: 0 };
+        const base = (prev && prev[k]) || lastAmt[k];
+        const c = cur[k] || { team: base.team, sales: base.sales, customer: base.customer, ton: 0, amount: 0 };
         const p = prev && prev[k] ? prev[k] : { ton: 0, amount: 0 };
         const dt = c.ton - p.ton;
-        const da = x.hasAmt ? c.amount - p.amount : NaN;
+        const da = x.hasAmt ? c.amount - (lastAmt[k] ? lastAmt[k].amount : 0) : NaN;
         if (Math.abs(dt) < 1e-9 && !(Math.abs(da) > 1e-9)) return;
         // ไฟล์ก่อนหน้าไม่มีคอลัมน์มูลค่า: มูลค่าของวันนี้เป็นยอดสะสมก้อนเดียว ไม่ใช่ยอดรายวัน
         out.push(Object.assign({ date: d, team: c.team, sales: c.sales, customer: c.customer, product: '', ton: dt, amount: da,
@@ -2240,6 +2244,7 @@ function mtdToDailyRows_(snaps, now) {
       });
       prev = cur;
       prevHasAmt = x.hasAmt;
+      if (x.hasAmt) lastAmt = cur;
     });
   };
   const zoneSeries = dates.map(function (t) {
