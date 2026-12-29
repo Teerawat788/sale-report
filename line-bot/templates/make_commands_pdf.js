@@ -74,7 +74,7 @@ section h3 small{font-size:8.5pt;color:#6B7280;font-weight:600;width:100%}
 .foot{margin-top:6px;font-size:8.5pt;color:#6B7280;text-align:center}
 </style></head><body>
 <div class="cover"><div class="k">🤖 น้องขุนศึก · ผู้ช่วยทีมปลา TFM</div><h1>คู่มือคำสั่งทั้งหมด</h1>
-<p>ส่วนที่ 1 ใช้ได้ทุกกลุ่ม · ส่วนที่ 2 เฉพาะห้องสั่งการ (ห้องขุนศึก) · อัปเดต 4 ธ.ค. 2569</p></div>
+<p>ส่วนที่ 1 ใช้ได้ทุกกลุ่ม · ส่วนที่ 2 เฉพาะห้องสั่งการ (ห้องขุนศึก) · อัปเดต 29 ธ.ค. 2569</p></div>
 <h2>ส่วนที่ 1 · ทุกกลุ่ม <small>พิมพ์ในกลุ่มทีม หรือห้องสั่งการก็ได้</small></h2>
 <div class="cols">${render(parse(help.team))}</div>
 <div class="part2"><h2>ส่วนที่ 2 · ห้องสั่งการ <small>คนสั่งการเท่านั้น — กลุ่มอื่นพิมพ์แล้วบอทไม่ทำ</small></h2>
