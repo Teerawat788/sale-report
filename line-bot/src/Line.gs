@@ -27,15 +27,17 @@ function toMessages_(input) {
   const items = (Array.isArray(input) ? input : [input]).reduce(function (acc, x) { return acc.concat(x); }, []);
   const out = [];
   items.forEach(function (it) {
-    if (typeof it !== 'string') { out.push(it); return; }
-    let rest = it;
+    // ข้อความที่มีปุ่มลัด: ยาวเกินก็แบ่งเหมือนกัน ปุ่มอยู่บับเบิลสุดท้าย
+    const obj = typeof it !== 'string';
+    if (obj && !(it && it.type === 'text' && it.text.length > LINE_TEXT_MAX)) { out.push(it); return; }
+    let rest = obj ? it.text : it;
     while (rest.length > LINE_TEXT_MAX) {
       let cut = rest.lastIndexOf('\n', LINE_TEXT_MAX);
       if (cut < LINE_TEXT_MAX / 2) cut = LINE_TEXT_MAX;
       out.push({ type: 'text', text: rest.slice(0, cut) });
       rest = rest.slice(cut).replace(/^\n/, '');
     }
-    if (rest) out.push({ type: 'text', text: rest });
+    if (rest) out.push(obj ? Object.assign({}, it, { text: rest }) : { type: 'text', text: rest });
   });
   return out.slice(0, 5);
 }

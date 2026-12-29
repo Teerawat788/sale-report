@@ -508,15 +508,17 @@ function toMessages_(input) {
   const items = (Array.isArray(input) ? input : [input]).reduce(function (acc, x) { return acc.concat(x); }, []);
   const out = [];
   items.forEach(function (it) {
-    if (typeof it !== 'string') { out.push(it); return; }
-    let rest = it;
+    // ข้อความที่มีปุ่มลัด: ยาวเกินก็แบ่งเหมือนกัน ปุ่มอยู่บับเบิลสุดท้าย
+    const obj = typeof it !== 'string';
+    if (obj && !(it && it.type === 'text' && it.text.length > LINE_TEXT_MAX)) { out.push(it); return; }
+    let rest = obj ? it.text : it;
     while (rest.length > LINE_TEXT_MAX) {
       let cut = rest.lastIndexOf('\n', LINE_TEXT_MAX);
       if (cut < LINE_TEXT_MAX / 2) cut = LINE_TEXT_MAX;
       out.push({ type: 'text', text: rest.slice(0, cut) });
       rest = rest.slice(cut).replace(/^\n/, '');
     }
-    if (rest) out.push({ type: 'text', text: rest });
+    if (rest) out.push(obj ? Object.assign({}, it, { text: rest }) : { type: 'text', text: rest });
   });
   return out.slice(0, 5);
 }
@@ -10451,8 +10453,9 @@ function runCommand_(p, ctx) {
   const now = ctx.now;
   switch (p.cmd) {
     case 'help':
-      return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูบันทึก', 'การส่งงาน', 'ลิงก์']);
+      // ห้องสั่งการ: 2 ข้อความ (คำสั่งทีม + คำสั่งผู้ดูแล) — รวมกันยาวเกินที่ LINE รับ
+      return (isControlRoom_(ctx.source) ? [HELP_TEXT] : []).concat(withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูบันทึก', 'การส่งงาน', 'ลิงก์']));
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -10989,9 +10992,7 @@ const HELP_TEXT = [
 ].join('\n');
 
 // เมนูห้องสั่งการ — เพิ่มคำสั่งของผู้ดูแล
-const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
-  '',
-  '━━━━━━━━━━',
+const ADMIN_HELP_TEXT = [
   '🛠️ เฉพาะห้องสั่งการ',
   '',
   '📤 ส่งไฟล์ Excel ยอดขายในห้องนี้',

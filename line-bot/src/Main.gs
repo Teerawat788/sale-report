@@ -339,8 +339,9 @@ function runCommand_(p, ctx) {
   const now = ctx.now;
   switch (p.cmd) {
     case 'help':
-      return withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
-        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูบันทึก', 'การส่งงาน', 'ลิงก์']);
+      // ห้องสั่งการ: 2 ข้อความ (คำสั่งทีม + คำสั่งผู้ดูแล) — รวมกันยาวเกินที่ LINE รับ
+      return (isControlRoom_(ctx.source) ? [HELP_TEXT] : []).concat(withQuickReply_(isControlRoom_(ctx.source) ? ADMIN_HELP_TEXT : HELP_TEXT,
+        ['ยอดขาย', 'ยอดเมื่อวาน', 'ยอดเซลส์', 'ยอดลูกค้า', 'ยอดขาย ย้อนหลัง', 'นัดหมาย', 'บันทึกทีม', 'วันเกิด', 'ดูการเข้าพบ', 'ราคาปลา', 'ดูบันทึก', 'การส่งงาน', 'ลิงก์']));
 
     case 'register': {
       const id = chatId_(ctx.source);
@@ -877,9 +878,7 @@ const HELP_TEXT = [
 ].join('\n');
 
 // เมนูห้องสั่งการ — เพิ่มคำสั่งของผู้ดูแล
-const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
-  '',
-  '━━━━━━━━━━',
+const ADMIN_HELP_TEXT = [
   '🛠️ เฉพาะห้องสั่งการ',
   '',
   '📤 ส่งไฟล์ Excel ยอดขายในห้องนี้',

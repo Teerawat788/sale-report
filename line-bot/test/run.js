@@ -3302,6 +3302,20 @@ test('เตือนนัดตอนเช้า: รวมกับยอด
   assert.strictEqual(bot.sheets['นัดหมาย'].data[1][7], '', 'ดูตัวอย่างไม่นับว่าเตือนแล้ว');
 });
 
+test('เมนู: ทุกข้อความไม่เกินที่ LINE รับ · ห้องสั่งการได้คำสั่งทีม + คำสั่งผู้ดูแล · ข้อความยาวที่มีปุ่มถูกแบ่ง', () => {
+  const bot = createBot({ props: { GROUP_ID: 'Cmain', UPLOAD_GROUP_ID: 'Cmine' } });
+  const msgs = (g) => { bot.say('เมนู', { groupId: g }); return bot.lineCalls.slice(-1)[0].body.messages; };
+  const admin = msgs('Cmine');
+  assert.strictEqual(admin.length, 2);
+  assert.match(admin[0].text, /^🤖 คำสั่งน้องขุนศึก/);
+  assert.match(admin[1].text, /^🛠️ เฉพาะห้องสั่งการ[\s\S]*จับคู่แบรนด์[\s\S]*ไม่ต้องแท็ก$/);
+  assert.ok(admin[1].quickReply && !admin[0].quickReply);
+  assert.strictEqual(msgs('Cmain').length, 1);
+  const long = bot.ctx.toMessages_(bot.ctx.withQuickReply_(new Array(1200).join('บรรทัด\n') + 'จบ', ['เมนู']));
+  assert.strictEqual(long.length, 2);
+  assert.ok(long.every((m) => m.text.length <= 4900) && !long[0].quickReply && long[1].quickReply);
+});
+
 // ---------- โหมดแบรนด์ (ชื่อแบรนด์/รหัส/ตัวเลขในเทสต์เป็นข้อมูลสมมติ) ----------
 const BRAND_MAP_FILE = [['สรุปการตรวจสอบ', '', ''], ['', '', ''],
   ['Material Code', 'Material Description', 'Brand', 'Species from name', 'Qty 2026 (kg)', 'Remark'],
