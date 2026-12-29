@@ -3326,7 +3326,7 @@ const BRAND_MAP_FILE = [['สรุปการตรวจสอบ', '', ''], 
   ['ZZ0CC01', 'อาหารปลาสลิด ทดลองซี', 'GammaTest', '', 999111, 'สลิด '],
   ['ZZ0CC02', 'อาหารกบ ทดลองซี', 'GammaTest', '', 999111, 'กบ']];
 const BRAND_SALES_HEAD = ['Date', 'PIC_New', 'Area', 'Area_New', 'Sold_to_Party', 'bill_type', 'mat', 'Material Description', 'Actual Value ThisYY (฿)', 'Actual Volume ThisYY (Kg)', 'Actual Volume ThisYY (Ton)', 'cancelled'];
-const brandRow = (d, zone, type, mat, ton, amt, x = {}) => [D(2026, x.m || 12, d), 'คุณสมมติ', x.old || zone, zone, x.cust === undefined ? 'ฟาร์มสมมติ' : x.cust, type, mat, x.desc || '', amt, ton * 1000, ton, x.cancel || '#'];
+const brandRow = (d, zone, type, mat, ton, amt, x = {}) => [D(2026, x.m || 12, d), x.pic || 'คุณสมมติ', x.old || zone, zone, x.cust === undefined ? 'ฟาร์มสมมติ' : x.cust, type, mat, x.desc || '', amt, ton * 1000, ton, x.cancel || '#'];
 const BRAND_SALES_FILE = [BRAND_SALES_HEAD,
   brandRow(1, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 10, 400000),
   brandRow(1, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 5, 200000), // วันเดียวกัน รหัสเดียวกัน → รวมเป็นแถวเดียว
@@ -3412,17 +3412,17 @@ test('โหมดแบรนด์รายลูกค้า: ลูกค้
   // ข้อมูลที่นำเข้าก่อนมีคอลัมน์ลูกค้า → บอกให้ส่งไฟล์ใหม่ · ส่งแล้วแทนที่ได้
   bot.sheets['ยอดแบรนด์'] = null;
   bot.ctx.sheet_('ยอดแบรนด์', ['วันที่', 'เขต', 'รหัสสินค้า', 'ชื่อสินค้า', 'ตัน', 'บาท']).appendRow([D(2026, 12, 1), 'F3', 'ZZ0AA01', 'x', 5, 1]);
-  assert.match(say('แบรนด์ ลูกค้า F3'), /ยังไม่มีชื่อลูกค้าค่ะ[\s\S]*Sold_to_Party/);
-  const A = { cust: 'ร้านทดลองหนึ่ง (2000)' };
-  const B = { cust: 'บจก. ทดลองสอง/สนญ.' };
+  assert.match(say('แบรนด์ ลูกค้า F3'), /ยังไม่มีชื่อลูกค้า\/เซลส์ค่ะ[\s\S]*Sold_to_Party/);
+  const A = { cust: 'ร้านทดลองหนึ่ง (2000)', pic: 'มานี ตัวอย่าง' };
+  const B = { cust: 'บจก. ทดลองสอง/สนญ.', pic: 'ปิติ ทดสอบ' };
   bot.sendFile('data (20).xlsx', [BRAND_SALES_HEAD,
     brandRow(1, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 10, 400000, A), brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 2, 80000, A),
     brandRow(2, 'TFM Fish3 East', 'ZCND', 'ZZ0AA01', -9, -500, A), brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0BB02', 4, 90000, A),
-    brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0AA02', 30, 1350000, B), brandRow(3, 'TFM Fish4 Central', 'ZIND', 'ZZ0BB01', 20, 400000, { cust: 'ฟาร์มสมมติกบ' })], { groupId: 'Cmine' });
-  assert.deepStrictEqual(bot.sheets['ยอดแบรนด์'].data[0].slice(-1), ['ลูกค้า']);
+    brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0AA02', 30, 1350000, B), brandRow(3, 'TFM Fish4 Central', 'ZIND', 'ZZ0BB01', 20, 400000, { cust: 'ฟาร์มสมมติกบ', pic: '#' })], { groupId: 'Cmine' });
+  assert.deepStrictEqual(bot.sheets['ยอดแบรนด์'].data[0].slice(-2), ['ลูกค้า', 'เซลส์']);
   // ลูกค้ารายเดียว: ชนิดปลา + แบรนด์ + เบอร์
   const one = say('แบรนด์ ร้านทดลองหนึ่ง (2000)');
-  assert.match(one, /^🏪 ร้านทดลองหนึ่ง \(2000\)\n1–3 ธ\.ค\. 69 · 16\.0 ตัน · 0\.57 ล้านบาท\nF3 · 2 แบรนด์ · 2 เบอร์\n\n🐟 ใช้กับปลาชนิดไหน\nชนิดปลา · ตัน · % · ล้านบาท\nปลากะพง · 12\.0 · 75% · 0\.48\nปลานิล\/ทับทิม กระชัง · 4\.0 · 25% · 0\.09/);
+  assert.match(one, /^🏪 ร้านทดลองหนึ่ง \(2000\)\n1–3 ธ\.ค\. 69 · 16\.0 ตัน · 0\.57 ล้านบาท\nF3 · 👤 มานี ตัวอย่าง · 2 แบรนด์ · 2 เบอร์\n\n🐟 ใช้กับปลาชนิดไหน\nชนิดปลา · ตัน · % · ล้านบาท\nปลากะพง · 12\.0 · 75% · 0\.48\nปลานิล\/ทับทิม กระชัง · 4\.0 · 25% · 0\.09/);
   assert.match(one, /🏷️ AlphaTest \(ทดลองเอ\) · 12\.0 ตัน \(75%\)\nเบอร์ · ใช้กับ · ตัน\nทดลองเอ #1 · ปลากะพง · 12\.0/);
   assert.match(one, /🏷️ Beta-Test \(ทดลองบี\) · 4\.0 ตัน \(25%\)\nเบอร์ · ใช้กับ · ตัน\nทดลองบี #2 · นิล\/ทับทิม กระชัง · 4\.0/);
   assert.strictEqual(say('แบรนด์ ทดลองหนึ่ง'), one, 'พิมพ์บางส่วน');
@@ -3432,12 +3432,21 @@ test('โหมดแบรนด์รายลูกค้า: ลูกค้
   // ทั้งเขต
   const f3 = say('แบรนด์ ลูกค้า F3');
   assert.match(f3, /^👥 ลูกค้าซื้อแบรนด์อะไร F3\n1–3 ธ\.ค\. 69 · 2 ราย · 46\.0 ตัน/);
-  assert.match(f3, /1\. บจก\. ทดลองสอง\/สนญ\. · 30\.0\n🐟 ปลากะพง 30\.0\n🏷️ ทดลองเอ #2 Turbo 30\.0/);
-  assert.match(f3, /2\. ร้านทดลองหนึ่ง \(2000\) · 16\.0\n🐟 ปลากะพง 12\.0 · นิล\/ทับทิม กระชัง 4\.0\n🏷️ ทดลองเอ #1 12\.0 · ทดลองบี #2 4\.0/);
+  assert.match(f3, /1\. บจก\. ทดลองสอง\/สนญ\. · 30\.0\n👤 ปิติ ทดสอบ\n🐟 ปลากะพง 30\.0\n🏷️ ทดลองเอ #2 Turbo 30\.0/);
+  assert.match(f3, /2\. ร้านทดลองหนึ่ง \(2000\) · 16\.0\n👤 มานี ตัวอย่าง\n🐟 ปลากะพง 12\.0 · นิล\/ทับทิม กระชัง 4\.0\n🏷️ ทดลองเอ #1 12\.0 · ทดลองบี #2 4\.0/);
   assert.strictEqual(say('แบรนด์ F3 ลูกค้า'), f3);
   const qr = bot.lineCalls.slice(-1)[0].body.messages.slice(-1)[0].quickReply.items.map((i) => i.action);
   assert.strictEqual(qr[0].text, 'แบรนด์ บจก. ทดลองสอง/สนญ.');
   assert.ok(qr.length <= 13 && qr.every((a) => a.label.length <= 20));
+  // รายเซลส์: ลูกค้าของเซลส์ + ทุกคนในเขต
+  const rep = say('แบรนด์ มานี');
+  assert.match(rep, /^👤 มานี ตัวอย่าง ขายแบรนด์อะไร\n1–3 ธ\.ค\. 69 · 1 ราย · 16\.0 ตัน[\s\S]*🏷️ แบรนด์\n[\s\S]*AlphaTest · 12\.0 · 75%[\s\S]*1\. ร้านทดลองหนึ่ง \(2000\) \[F3\] · 16\.0\n🐟/);
+  assert.doesNotMatch(rep, /ทดลองสอง/);
+  assert.strictEqual(say('แบรนด์ มานี ตัวอย่าง'), rep);
+  assert.strictEqual(say('แบรนด์ ลูกค้า มานี'), rep);
+  assert.match(say('แบรนด์ เซลส์ F3'), /^👤 เซลส์ขายแบรนด์อะไร F3\n1–3 ธ\.ค\. 69 · 2 คน · 46\.0 ตัน[\s\S]*1\. ปิติ ทดสอบ · 30\.0\n👥 1 ราย\n🐟 ปลากะพง 30\.0\n🏷️ AlphaTest Turbo 30\.0[\s\S]*2\. มานี ตัวอย่าง · 16\.0/);
+  assert.match(say('แบรนด์ เซล ปลานิล'), /^👤 เซลส์ขายอาหารปลานิล\n[\s\S]*มานี ตัวอย่าง \[F3\] · 4\.0/);
+  assert.doesNotMatch(say('แบรนด์ สมมติกบ'), /👤/, 'ไม่ระบุ PIC = ไม่แสดงเซลส์');
   // ตามชนิดปลา / แบรนด์ (ใช้ได้แม้ไม่มีไฟล์ยอดขาย)
   const nil = say('ลูกค้า ปลานิล');
   assert.match(nil, /^👥 ลูกค้าซื้ออาหารปลานิล\n[\s\S]*1\. ฟาร์มสมมติกบ \[F4\] · 20\.0\n[\s\S]*2\. ร้านทดลองหนึ่ง \(2000\) \[F3\] · 4\.0/);

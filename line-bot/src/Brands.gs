@@ -5,17 +5,18 @@
  *   1) ไฟล์จับคู่สินค้า: Material Code | Material Description | Brand | Remark (ชนิดปลาที่ใช้จริง)
  *      → แท็บ "จับคู่แบรนด์" (แก้ในชีทเองได้ · ส่งไฟล์ใหม่ = อัปเดตเฉพาะรหัสที่อยู่ในไฟล์)
  *   2) ไฟล์ยอดรายสินค้า: Date | Area_New | bill_type | mat | Volume (Ton) | Value (฿)
- *      → แท็บ "ยอดแบรนด์" รวมเป็น วันที่ × เขต × ลูกค้า × รหัสสินค้า
+ *      → แท็บ "ยอดแบรนด์" รวมเป็น วันที่ × เขต × ลูกค้า (+ เซลส์) × รหัสสินค้า
  * แยกจาก SalesMTD/SalesData ทั้งหมด — ยอดรายเขต/ลูกค้าไม่เปลี่ยน
  *
  * ดู: แบรนด์ · แบรนด์ F3 · แบรนด์ ปลานิล · แบรนด์ <ชื่อแบรนด์> · ต่อท้ายเดือนได้ (แบรนด์ F3 พ.ย.)
  * รายลูกค้า: แบรนด์ <ชื่อลูกค้า> · แบรนด์ ลูกค้า F3 · แบรนด์ ลูกค้า ปลานิล F3 · แบรนด์ ลูกค้า โปรฟีด
+ * รายเซลส์: แบรนด์ <ชื่อเซลส์> · แบรนด์ เซลส์ F3
  */
 
 const BRAND_MAP_SHEET = 'จับคู่แบรนด์';
 const BRAND_MAP_HEADERS = ['รหัสสินค้า', 'ชื่อสินค้า', 'แบรนด์', 'ชนิดปลา', 'อัปเดตเมื่อ'];
 const BRAND_SALES_SHEET = 'ยอดแบรนด์';
-const BRAND_SALES_HEADERS = ['วันที่', 'เขต', 'รหัสสินค้า', 'ชื่อสินค้า', 'ตัน', 'บาท', 'ลูกค้า'];
+const BRAND_SALES_HEADERS = ['วันที่', 'เขต', 'รหัสสินค้า', 'ชื่อสินค้า', 'ตัน', 'บาท', 'ลูกค้า', 'เซลส์'];
 const BRAND_INDEX_KEY = 'brand_index_v1';
 const BRAND_NONE = 'ยังไม่จับคู่';
 /** ใบลดหนี้ราคา: มีกก.ติดลบทั้งที่ของไม่ได้คืน → ไม่นับ (ใบรับคืนสินค้า ZRED นับตามจริง) */
@@ -60,7 +61,7 @@ function brandColumns_(header) {
   };
   const vol = COLUMN_ALIASES.ton.map(normHeader_);
   const isKg = function (x) { return /kg|กก|กิโล/.test(x); };
-  const c = { date: find(COLUMN_ALIASES.date), zone: find(COLUMN_ALIASES.team), amount: find(COLUMN_ALIASES.amount), customer: find(COLUMN_ALIASES.customer) };
+  const c = { date: find(COLUMN_ALIASES.date), zone: find(COLUMN_ALIASES.team), amount: find(COLUMN_ALIASES.amount), customer: find(COLUMN_ALIASES.customer), sales: find(COLUMN_ALIASES.sales) };
   Object.keys(BRAND_COLS).forEach(function (k) { c[k] = find(BRAND_COLS[k]); });
   c.ton = h.findIndex(function (x) { return !isKg(x) && (vol.indexOf(x) >= 0 || /volume.*ton$/.test(x)); });
   c.kg = h.findIndex(function (x) { return isKg(x) && (vol.indexOf(x) >= 0 || /volume.*kg$/.test(x)); });
@@ -163,8 +164,9 @@ function importBrandSales_(t, fileName, asOf) {
     const ton = c.ton >= 0 ? v : v / 1000;
     if (c.type >= 0 && BRAND_SKIP_BILLS.indexOf(cleanText_(r[c.type]).toUpperCase()) >= 0) { skip.count++; skip.ton += ton; return; }
     const customer = c.customer >= 0 ? cleanText_(r[c.customer]) : '';
-    const k = date.getTime() + '|' + zone + '|' + code + '|' + customer;
-    const a = agg[k] || (agg[k] = { date: date, zone: zone, code: code, customer: customer, desc: c.desc >= 0 ? cleanText_(r[c.desc]) : '', ton: 0, amt: 0 });
+    const sales = c.sales >= 0 ? normPic_(r[c.sales]) : '';
+    const k = date.getTime() + '|' + zone + '|' + code + '|' + customer + '|' + sales;
+    const a = agg[k] || (agg[k] = { date: date, zone: zone, code: code, customer: customer, sales: sales, desc: c.desc >= 0 ? cleanText_(r[c.desc]) : '', ton: 0, amt: 0 });
     const amt = c.amount >= 0 ? parseNumber_(r[c.amount]) : NaN;
     a.ton += ton;
     a.amt += isNaN(amt) ? 0 : amt;
@@ -211,7 +213,7 @@ function replaceBrandSales_(rows, from, to, zones) {
       return false;
     }).map(function (r) { const x = r.slice(0, width); while (x.length < width) x.push(''); return x; }); // แถวเก่าก่อนมีคอลัมน์ลูกค้า
     const out = [BRAND_SALES_HEADERS].concat(keep, rows.map(function (r) {
-      return [r.date, r.zone, r.code, r.desc, Math.round(r.ton * 1e6) / 1e6, Math.round(r.amt * 100) / 100, r.customer];
+      return [r.date, r.zone, r.code, r.desc, Math.round(r.ton * 1e6) / 1e6, Math.round(r.amt * 100) / 100, r.customer, r.sales];
     }));
     sh.clearContents();
     sh.getRange(1, 1, out.length, width).setValues(out);
@@ -239,7 +241,7 @@ function readBrandSales_() {
   sh.getDataRange().getValues().slice(1).forEach(function (r) {
     const d = parseSheetDate_(r[0], 'DMY');
     if (!d) return;
-    out.push({ date: d, zone: cleanText_(r[1]), code: brandCode_(r[2]), desc: cleanText_(r[3]), ton: parseNumber_(r[4]) || 0, amt: parseNumber_(r[5]) || 0, customer: cleanText_(r[6]) });
+    out.push({ date: d, zone: cleanText_(r[1]), code: brandCode_(r[2]), desc: cleanText_(r[3]), ton: parseNumber_(r[4]) || 0, amt: parseNumber_(r[5]) || 0, customer: cleanText_(r[6]), sales: cleanText_(r[7]) });
   });
   return out;
 }
@@ -390,10 +392,12 @@ function findSpecies_(list, q) {
 function brandCommand_(argText, now) {
   let zone = '';
   let byCust = false;
+  let bySales = false;
   let my = null;
   const text = cleanText_(argText).replace(/(^|\s)(?:fish|f|เขต|zone)\s*([1-9])(?=\s|$)/i, function (_, a, n) { zone = 'F' + n; return a; }).trim();
   const words = text.split(/\s+/).filter(function (w) {
     if (/^(?:ราย)?ลูกค้า$/.test(w)) { byCust = true; return false; }
+    if (/^(?:ราย)?เซล(?:ส์|ล์|ส)?$/.test(w)) { bySales = true; return false; }
     return !!w;
   });
   // เดือนอยู่หน้าสุดหรือท้ายสุด (ไม่ไปตัดคำกลางชื่อลูกค้า)
@@ -409,7 +413,7 @@ function brandCommand_(argText, now) {
   const q = words.join(' ').replace(/^(?:ทั้งหมด|ทุกเขต|รวม)$/, '');
   if (zone && data.zones.indexOf(zone) < 0) return '🏷️ ยังไม่มียอดแบรนด์ของ ' + zone + ' ช่วง ' + data.label + ' ค่ะ';
   if (!Object.keys(data.map).length) return '🏷️ มียอดแล้ว แต่ยังไม่ได้จับคู่แบรนด์กับชนิดปลาค่ะ\nผู้ดูแลส่งไฟล์จับคู่สินค้า (Material Code · Brand · Remark) ในห้องสั่งการก่อนนะคะ';
-  if (byCust) return brandByCustomer_(data, q, zone);
+  if (byCust || bySales) return brandByCustomer_(data, q, zone, { group: bySales ? 'sales' : 'customer' });
   if (!q) return brandQuick_(zone ? brandZoneCards_(data, zone) : brandOverviewCards_(data), data, zone ? 'แบรนด์ ลูกค้า ' + zone : '');
   const species = findSpecies_(uniq_(data.rows.map(function (r) { return r.species; })), q);
   const more = 'แบรนด์ ลูกค้า ' + q + (zone ? ' ' + zone : '');
@@ -418,6 +422,9 @@ function brandCommand_(argText, now) {
   const customers = uniq_(data.rows.filter(function (r) { return !zone || r.zone === zone; }).map(function (r) { return r.customer; }));
   const exact = findCustomers_(customers, q, true);
   if (exact.length) return brandQuick_(brandCustomerCards_(data, exact[0]), data);
+  const reps = uniq_(data.rows.map(function (r) { return r.sales; }));
+  const rep = findSalesName_(reps, q);
+  if (rep) return brandByCustomer_(data, '', zone, { group: 'customer', sales: rep });
   const brandReply = function (list) { return brandQuick_(list.slice(0, 5).map(function (b) { return brandCard_(data, b, zone); }), data, more); };
   const brands = findBrands_(names, q);
   if (brands.length) return brandReply(brands);
@@ -429,14 +436,15 @@ function brandCommand_(argText, now) {
   }
   const near = findBrands_(names, q, true);
   if (near.length) return brandReply(near);
-  const guess = similarNames_(q, [], customers, 0.3);
-  if (guess.length) return brandQuick_(brandCustomerCards_(data, guess[0].name), data);
+  const guess = similarNames_(q, reps, customers, 0.3)[0];
+  if (guess && guess.kind === 'sales') return brandByCustomer_(data, '', zone, { group: 'customer', sales: guess.name });
+  if (guess) return brandQuick_(brandCustomerCards_(data, guess.name), data);
   if (words.length > 2) return null; // แชทปกติที่ขึ้นต้นด้วย "แบรนด์"
   const top = function (key) {
     return sortedEntries_(sumBy_(data.rows, key)).map(function (e) { return e.name; }).filter(function (n) { return n !== BRAND_NONE; });
   };
   return '🔎 ไม่พบแบรนด์หรือชนิดปลา "' + q + '" ค่ะ\n\n🐟 ชนิดปลา: ' + top('species').join(' · ') + '\n\n🏷️ แบรนด์: ' + top('brand').join(' · ') +
-    '\n\nเช่น แบรนด์ F3 · แบรนด์ ปลานิล · แบรนด์ ' + (top('brand')[0] || '') + ' · แบรนด์ <ชื่อลูกค้า> · แบรนด์ ลูกค้า F3';
+    '\n\nเช่น แบรนด์ F3 · แบรนด์ ปลานิล · แบรนด์ ' + (top('brand')[0] || '') + ' · แบรนด์ <ชื่อลูกค้า/เซลส์> · แบรนด์ ลูกค้า F3';
 }
 
 /** หลังนำเข้าไฟล์: การ์ดภาพรวม (ถ้าข้อมูลครบทั้ง 2 ไฟล์) */
@@ -465,7 +473,7 @@ function brandButton_(label, text) {
 
 // ---------------------------------------------------------------- รายลูกค้า
 
-const BRAND_NO_CUSTOMER_TEXT = '👥 ยอดแบรนด์ที่เก็บไว้ยังไม่มีชื่อลูกค้าค่ะ\nผู้ดูแลส่งไฟล์ยอดรายสินค้า (มีคอลัมน์ Sold_to_Party) ในห้องสั่งการอีกครั้งนะคะ';
+const BRAND_NO_CUSTOMER_TEXT = '👥 ยอดแบรนด์ที่เก็บไว้ยังไม่มีชื่อลูกค้า/เซลส์ค่ะ\nผู้ดูแลส่งไฟล์ยอดรายสินค้า (มีคอลัมน์ Sold_to_Party และ PIC_New) ในห้องสั่งการอีกครั้งนะคะ';
 
 function brandHasCustomers_(data) {
   return data.rows.some(function (r) { return r.customer; });
@@ -478,6 +486,11 @@ function brandItemName_(desc) {
 
 function speciesShort_(s) {
   return String(s).replace(/^ปลา(?=นิล)/, '');
+}
+
+/** ชื่อเซลส์ที่ดูแล (ไม่นับแถวที่ไม่ระบุ) */
+function brandReps_(rows) {
+  return uniq_(rows.map(function (r) { return r.sales; })).filter(function (n) { return n.charAt(0) !== '('; });
 }
 
 /** ลูกค้า 1 ราย: ใช้กับปลาชนิดไหน + แบรนด์ไหน เบอร์อะไร */
@@ -502,15 +515,19 @@ function brandCustomerCards_(data, name) {
     sections.push(i ? [head, table] : [fxSep_('lg'), head, table]);
   });
   return brandCards_('🏪 ' + name, [data.label + ' · ' + fmtTon_(ton) + ' ตัน' + (data.hasAmt ? ' · ' + fmtMB_(sumField_(rows, 'amt')) + ' ล้านบาท' : ''),
-    zones.join(', ') + ' · ' + brands.length + ' แบรนด์ · ' + uniq_(rows.map(function (r) { return r.code; })).length + ' เบอร์'], sections, BRAND_FOOTER);
+    zones.join(', ') + (brandReps_(rows).length ? ' · 👤 ' + brandReps_(rows).join(', ') : '') + ' · ' + brands.length + ' แบรนด์ · ' + uniq_(rows.map(function (r) { return r.code; })).length + ' เบอร์'], sections, BRAND_FOOTER);
 }
 
 const BRAND_CUSTOMERS_MAX = 80;
 
-/** แบรนด์ ลูกค้า [เขต] [ชนิดปลา | แบรนด์]: ลูกค้าแต่ละรายซื้อเบอร์อะไร ให้ปลาชนิดไหน */
-function brandByCustomer_(data, q, zone) {
-  if (!brandHasCustomers_(data)) return BRAND_NO_CUSTOMER_TEXT;
-  let rows = data.rows.filter(function (r) { return r.customer && (!zone || r.zone === zone); });
+/**
+ * แบรนด์ ลูกค้า [เขต] [ชนิดปลา | แบรนด์]: ลูกค้าแต่ละรายซื้อเบอร์อะไร ให้ปลาชนิดไหน เซลส์คนไหนดูแล
+ * o.group = 'sales' → รวมรายเซลส์ (แบรนด์ เซลส์ F3) · o.sales = เฉพาะลูกค้าของเซลส์คนนี้ (แบรนด์ <ชื่อเซลส์>)
+ */
+function brandByCustomer_(data, q, zone, o) {
+  const bySales = o.group === 'sales';
+  if (!brandHasCustomers_(data) || (bySales && !data.rows.some(function (r) { return r.sales; }))) return BRAND_NO_CUSTOMER_TEXT;
+  let rows = data.rows.filter(function (r) { return r[o.group] && (!zone || r.zone === zone) && (!o.sales || r.sales === o.sales); });
   let what = '';
   let species = [];
   let brands = [];
@@ -523,32 +540,46 @@ function brandByCustomer_(data, q, zone) {
   }
   const cust = {};
   rows.forEach(function (r) {
-    const c = cust[r.customer] || (cust[r.customer] = { name: r.customer, zone: r.zone, ton: 0, species: {}, items: {} });
+    const c = cust[r[o.group]] || (cust[r[o.group]] = { name: r[o.group], zones: [], rows: [], ton: 0, species: {}, items: {} });
+    if (c.zones.indexOf(r.zone) < 0) c.zones.push(r.zone);
+    c.rows.push(r);
     c.ton += r.ton;
     c.species[r.species] = (c.species[r.species] || 0) + r.ton;
-    c.items[r.desc] = (c.items[r.desc] || 0) + r.ton;
+    const item = bySales ? r.brand : r.desc;
+    c.items[item] = (c.items[item] || 0) + r.ton;
   });
   const list = Object.keys(cust).map(function (k) { return cust[k]; }).filter(function (c) { return Math.abs(c.ton) >= 0.0005; })
     .sort(function (a, b) { return b.ton - a.ton; });
-  if (!list.length) return '👥 ยังไม่มีลูกค้าที่ซื้อ ' + what + (zone ? ' ใน ' + zone : '') + ' ช่วง ' + data.label + ' ค่ะ';
-  const max = zone || q ? BRAND_CUSTOMERS_MAX : 30;
+  if (!list.length) return '👥 ' + (o.sales ? o.sales + ' ' : '') + 'ยังไม่มีลูกค้าที่ซื้อ' + (what ? ' ' + what : '') + (zone ? ' ใน ' + zone : '') + ' ช่วง ' + data.label + ' ค่ะ';
+  const max = zone || q || o.sales || bySales ? BRAND_CUSTOMERS_MAX : 30;
   const show = list.slice(0, max);
   const oneSpecies = species.length === 1;
   const join = function (m, name, n) {
     const e = sortedEntries_(m).filter(function (x) { return Math.abs(x.ton) >= 0.0005; });
-    return e.slice(0, n).map(function (x) { return name(x.name) + ' ' + fmtTon_(x.ton); }).join(' · ') + (e.length > n ? ' · +' + (e.length - n) + ' เบอร์' : '');
+    return e.slice(0, n).map(function (x) { return name(x.name) + ' ' + fmtTon_(x.ton); }).join(' · ') + (e.length > n ? ' · +' + (e.length - n) + (bySales ? ' แบรนด์' : ' เบอร์') : '');
   };
+  const small = function (t, color) { return fxText_(t, { size: 'xs', color: color, wrap: true, margin: 'xs' }); };
   const sections = show.map(function (c, i) {
+    const n = uniq_(c.rows.map(function (r) { return r.customer; })).length;
+    const reps = bySales || o.sales ? [] : brandReps_(c.rows);
     return [fxBox_('horizontal', [
-      fxText_((i + 1) + '. ' + c.name + (zone ? '' : ' [' + c.zone + ']'), { size: 'sm', weight: 'bold', color: FX.text, flex: 9, wrap: true }),
+      fxText_((i + 1) + '. ' + c.name + (zone ? '' : ' [' + c.zones.sort().join(' ') + ']'), { size: 'sm', weight: 'bold', color: FX.text, flex: 9, wrap: true }),
       fxText_(fmtTon_(c.ton), { size: 'sm', weight: 'bold', color: FX.text, flex: 3, align: 'end' }),
-    ], { margin: i ? 'lg' : 'none' })].concat(oneSpecies ? [] : fxText_('🐟 ' + join(c.species, speciesShort_, 9), { size: 'xs', color: FX.green, wrap: true, margin: 'xs' }),
-      fxText_('🏷️ ' + join(c.items, brandItemName_, 4), { size: 'xs', color: FX.sub, wrap: true, margin: 'xs' }));
+    ], { margin: i ? 'lg' : 'none' })].concat(bySales ? small('👥 ' + n + ' ราย', FX.sub) : [], reps.length ? small('👤 ' + reps.join(', '), FX.sub) : [],
+      oneSpecies ? [] : small('🐟 ' + join(c.species, speciesShort_, 9), FX.green),
+      small('🏷️ ' + join(c.items, bySales ? String : brandItemName_, bySales ? 6 : 4), FX.sub));
   });
   if (list.length > show.length) sections.push([fxNote_('แสดง ' + show.length + ' รายแรกจาก ' + list.length + ' ราย' + (zone ? '' : ' — ดูครบใส่เขต เช่น แบรนด์ ลูกค้า ' + (q ? q + ' ' : '') + 'F3'), FX.amber)]);
-  const out = brandCards_('👥 ลูกค้าซื้อ' + (brands.length ? ' ' : '') + (what || 'แบรนด์อะไร') + (zone ? ' ' + zone : ''),
-    [data.label + ' · ' + list.length + ' ราย · ' + fmtTon_(sumField_(list, 'ton')) + ' ตัน', 'ตัน · 🐟 ชนิดปลา · 🏷️ แบรนด์/เบอร์ เรียงมาก → น้อย'], sections,
-    'ดูครบทุกเบอร์ พิมพ์: แบรนด์ <ชื่อลูกค้า>');
+  if (o.sales) {
+    // เซลส์คนเดียว: สรุปชนิดปลา + แบรนด์ ก่อนรายลูกค้า
+    sections.unshift([fxSection_('🐟 ชนิดปลา'), brandShareTable_(rows, 'species', 'ชนิดปลา', data.hasAmt),
+      fxSection_('🏷️ แบรนด์'), brandShareTable_(rows, 'brand', 'แบรนด์', data.hasAmt), fxSection_('👥 ลูกค้าแต่ละราย'), fxSep_('sm')]);
+  }
+  const title = o.sales ? '👤 ' + o.sales + ' ขายแบรนด์อะไร' : (bySales ? '👤 เซลส์ขาย' : '👥 ลูกค้าซื้อ') + (brands.length ? ' ' : '') + (what || 'แบรนด์อะไร');
+  const out = brandCards_(title + (zone ? ' ' + zone : ''),
+    [data.label + ' · ' + list.length + (bySales ? ' คน · ' : ' ราย · ') + fmtTon_(sumField_(list, 'ton')) + ' ตัน',
+      'ตัน · ' + (bySales ? '👥 ลูกค้า' : o.sales ? uniq_(rows.map(function (r) { return r.zone; })).sort().join(', ') : '👤 เซลส์') + ' · 🐟 ชนิดปลา · 🏷️ แบรนด์' + (bySales ? '' : '/เบอร์')], sections,
+    bySales ? 'ดูลูกค้าของเซลส์ พิมพ์: แบรนด์ <ชื่อเซลส์>' : 'ดูครบทุกเบอร์ พิมพ์: แบรนด์ <ชื่อลูกค้า>');
   const cards = brandQuick_(out, data);
   const last = cards[cards.length - 1];
   last.quickReply = { items: show.slice(0, 8).map(function (c) { return brandButton_(c.name, 'แบรนด์ ' + c.name); }).concat(last.quickReply.items.slice(0, 5)) };
@@ -557,6 +588,7 @@ function brandByCustomer_(data, q, zone) {
 
 /** การ์ดยอดลูกค้า → ปุ่มดูว่าซื้อแบรนด์/เบอร์อะไร (มีข้อมูลแบรนด์แล้วเท่านั้น) */
 function withBrandButton_(card, name) {
+  if (Array.isArray(card)) return card.slice(0, -1).concat(withBrandButton_(card[card.length - 1], name));
   if (!card || card.type !== 'flex' || !Object.keys(brandIndex_()).length) return card;
   return Object.assign({}, card, { quickReply: { items: [brandButton_('🏷️ แบรนด์/เบอร์ที่ซื้อ', 'แบรนด์ ' + name)] } });
 }
@@ -837,14 +869,14 @@ function aiBrandPayload_(question) {
   // ถามถึงลูกค้า → ลูกค้าที่เอ่ยชื่อ (ทุกเบอร์) หรือลูกค้ารายใหญ่ (ระดับแบรนด์)
   const nq = normName_(question);
   const named = uniq_(data.rows.map(function (r) { return r.customer; })).filter(function (n) { const k = coreName_(n); return k.length >= 4 && nq.indexOf(k) >= 0; });
-  if (named.length || /ลูกค้า|ใคร|ร้าน|ฟาร์ม|ราย/.test(question)) {
+  if (named.length || /ลูกค้า|ใคร|ร้าน|ฟาร์ม|ราย|เซล/.test(question)) {
     const c = {};
     data.rows.forEach(function (r) {
       if (!r.customer || (named.length && named.indexOf(r.customer) < 0)) return;
-      const k = [r.customer, r.zone, r.species, r.brand].concat(named.length ? brandItemName_(r.desc) : []).join('|');
+      const k = [r.customer, r.sales, r.zone, r.species, r.brand].concat(named.length ? brandItemName_(r.desc) : []).join('|');
       c[k] = (c[k] || 0) + r.ton;
     });
-    out[named.length ? 'tonsByCustomerZoneSpeciesBrandItem' : 'topTonsByCustomerZoneSpeciesBrand'] = flat(c).slice(0, 200);
+    out[named.length ? 'tonsByCustomerSalesZoneSpeciesBrandItem' : 'topTonsByCustomerSalesZoneSpeciesBrand'] = flat(c).slice(0, 200);
   }
   return out;
 }
