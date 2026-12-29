@@ -3326,7 +3326,7 @@ const BRAND_MAP_FILE = [['สรุปการตรวจสอบ', '', ''], 
   ['ZZ0CC01', 'อาหารปลาสลิด ทดลองซี', 'GammaTest', '', 999111, 'สลิด '],
   ['ZZ0CC02', 'อาหารกบ ทดลองซี', 'GammaTest', '', 999111, 'กบ']];
 const BRAND_SALES_HEAD = ['Date', 'PIC_New', 'Area', 'Area_New', 'Sold_to_Party', 'bill_type', 'mat', 'Material Description', 'Actual Value ThisYY (฿)', 'Actual Volume ThisYY (Kg)', 'Actual Volume ThisYY (Ton)', 'cancelled'];
-const brandRow = (d, zone, type, mat, ton, amt, x = {}) => [D(2026, x.m || 12, d), 'คุณสมมติ', x.old || zone, zone, 'ฟาร์มสมมติ', type, mat, x.desc || '', amt, ton * 1000, ton, x.cancel || '#'];
+const brandRow = (d, zone, type, mat, ton, amt, x = {}) => [D(2026, x.m || 12, d), 'คุณสมมติ', x.old || zone, zone, x.cust === undefined ? 'ฟาร์มสมมติ' : x.cust, type, mat, x.desc || '', amt, ton * 1000, ton, x.cancel || '#'];
 const BRAND_SALES_FILE = [BRAND_SALES_HEAD,
   brandRow(1, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 10, 400000),
   brandRow(1, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 5, 200000), // วันเดียวกัน รหัสเดียวกัน → รวมเป็นแถวเดียว
@@ -3349,7 +3349,7 @@ test('โหมดแบรนด์: ส่งไฟล์จับคู่ + 
   const before = bot.say('ยอดขาย', { groupId: 'Cmain' });
   assert.match(bot.say('แบรนด์', { groupId: 'Cmain' }), /ยังไม่มียอดแบรนด์/);
   const s = bot.sendFile('data (20).xlsx', BRAND_SALES_FILE, { groupId: 'Cmine' });
-  assert.match(s, /^✅ นำเข้ายอดแบรนด์แล้วค่ะ\n📄 data \(20\)\.xlsx\n📆 1–4 ธ\.ค\. 69 · F3 F4 F5\n📋 115\.4 ตัน · 3\.78 ล้านบาท · 6 สินค้า \(9 รายการ\)\nℹ️ ไม่นับใบลดหนี้ราคา \(ZCND\) 1 รายการ −9\.0 ตัน/);
+  assert.match(s, /^✅ นำเข้ายอดแบรนด์แล้วค่ะ\n📄 data \(20\)\.xlsx\n📆 1–4 ธ\.ค\. 69 · F3 F4 F5\n📋 115\.4 ตัน · 3\.78 ล้านบาท · 6 สินค้า · 1 ลูกค้า \(9 รายการ\)\nℹ️ ไม่นับใบลดหนี้ราคา \(ZCND\) 1 รายการ −9\.0 ตัน/);
   assert.match(s, /👉 ส่งไฟล์จับคู่สินค้า/);
   assert.match(bot.say('แบรนด์', { groupId: 'Cmain' }), /ยังไม่ได้จับคู่แบรนด์/);
   const m = bot.sendFile('Mapping.xlsx', BRAND_MAP_FILE, { groupId: 'Cmine' });
@@ -3358,8 +3358,7 @@ test('โหมดแบรนด์: ส่งไฟล์จับคู่ + 
   assert.match(m, /• ปลาสลิด 1\n/);
   // ไฟล์มีปริมาณขายต่อรหัส (Qty) → ไม่เก็บลงชีท
   assert.doesNotMatch(JSON.stringify(bot.sheets['จับคู่แบรนด์'].data), /999111/);
-  assert.doesNotMatch(JSON.stringify(bot.sheets['ยอดแบรนด์'].data), /ฟาร์มสมมติ|คุณสมมติ/, 'ไม่เก็บชื่อลูกค้า/เซลส์');
-  assert.strictEqual(bot.sheets['ยอดแบรนด์'].data.length - 1, 7, 'รวมตามวัน × เขต × รหัส');
+  assert.strictEqual(bot.sheets['ยอดแบรนด์'].data.length - 1, 7, 'รวมตามวัน × เขต × ลูกค้า × รหัส');
   // ภาพรวม
   const o = bot.say('แบรนด์', { groupId: 'Cmain' });
   assert.match(o, /^🏷️ แบรนด์อาหาร × ชนิดปลา\n1–4 ธ\.ค\. 69 · รวม 115\.4 ตัน · 3\.78 ล้านบาท/);
@@ -3404,6 +3403,54 @@ test('โหมดแบรนด์: ดูรายเขต / ชนิดป
   assert.strictEqual(say('แบรนด์ นี้ลูกค้า ชอบมาก เลยนะ ทุกคน'), null);
   assert.strictEqual(say('ปลานิล'), null);
   assert.strictEqual(say('อาหารปลานิล'), null);
+});
+
+test('โหมดแบรนด์รายลูกค้า: ลูกค้าซื้อแบรนด์/เบอร์อะไร ให้ปลาชนิดไหน · ทั้งเขต · ตามชนิดปลา/แบรนด์', () => {
+  const bot = brandBot();
+  const say = (t) => bot.say(t, { groupId: 'Cmain' });
+  bot.sendFile('Mapping.xlsx', BRAND_MAP_FILE, { groupId: 'Cmine' });
+  // ข้อมูลที่นำเข้าก่อนมีคอลัมน์ลูกค้า → บอกให้ส่งไฟล์ใหม่ · ส่งแล้วแทนที่ได้
+  bot.sheets['ยอดแบรนด์'] = null;
+  bot.ctx.sheet_('ยอดแบรนด์', ['วันที่', 'เขต', 'รหัสสินค้า', 'ชื่อสินค้า', 'ตัน', 'บาท']).appendRow([D(2026, 12, 1), 'F3', 'ZZ0AA01', 'x', 5, 1]);
+  assert.match(say('แบรนด์ ลูกค้า F3'), /ยังไม่มีชื่อลูกค้าค่ะ[\s\S]*Sold_to_Party/);
+  const A = { cust: 'ร้านทดลองหนึ่ง (2000)' };
+  const B = { cust: 'บจก. ทดลองสอง/สนญ.' };
+  bot.sendFile('data (20).xlsx', [BRAND_SALES_HEAD,
+    brandRow(1, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 10, 400000, A), brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0AA01', 2, 80000, A),
+    brandRow(2, 'TFM Fish3 East', 'ZCND', 'ZZ0AA01', -9, -500, A), brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0BB02', 4, 90000, A),
+    brandRow(2, 'TFM Fish3 East', 'ZIND', 'ZZ0AA02', 30, 1350000, B), brandRow(3, 'TFM Fish4 Central', 'ZIND', 'ZZ0BB01', 20, 400000, { cust: 'ฟาร์มสมมติกบ' })], { groupId: 'Cmine' });
+  assert.deepStrictEqual(bot.sheets['ยอดแบรนด์'].data[0].slice(-1), ['ลูกค้า']);
+  // ลูกค้ารายเดียว: ชนิดปลา + แบรนด์ + เบอร์
+  const one = say('แบรนด์ ร้านทดลองหนึ่ง (2000)');
+  assert.match(one, /^🏪 ร้านทดลองหนึ่ง \(2000\)\n1–3 ธ\.ค\. 69 · 16\.0 ตัน · 0\.57 ล้านบาท\nF3 · 2 แบรนด์ · 2 เบอร์\n\n🐟 ใช้กับปลาชนิดไหน\nชนิดปลา · ตัน · % · ล้านบาท\nปลากะพง · 12\.0 · 75% · 0\.48\nปลานิล\/ทับทิม กระชัง · 4\.0 · 25% · 0\.09/);
+  assert.match(one, /🏷️ AlphaTest \(ทดลองเอ\) · 12\.0 ตัน \(75%\)\nเบอร์ · ใช้กับ · ตัน\nทดลองเอ #1 · ปลากะพง · 12\.0/);
+  assert.match(one, /🏷️ Beta-Test \(ทดลองบี\) · 4\.0 ตัน \(25%\)\nเบอร์ · ใช้กับ · ตัน\nทดลองบี #2 · นิล\/ทับทิม กระชัง · 4\.0/);
+  assert.strictEqual(say('แบรนด์ ทดลองหนึ่ง'), one, 'พิมพ์บางส่วน');
+  assert.strictEqual(say('แบรนด์ ลูกค้า ทดลองหนึ่ง'), one);
+  assert.match(say('แบรนด์ สมมติกบ'), /^🏪 ฟาร์มสมมติกบ/);
+  assert.match(say('แบรนด์ ลอง'), /พบลูกค้า 2 ราย|ไม่พบ|🏷️/);
+  // ทั้งเขต
+  const f3 = say('แบรนด์ ลูกค้า F3');
+  assert.match(f3, /^👥 ลูกค้าซื้อแบรนด์อะไร F3\n1–3 ธ\.ค\. 69 · 2 ราย · 46\.0 ตัน/);
+  assert.match(f3, /1\. บจก\. ทดลองสอง\/สนญ\. · 30\.0\n🐟 ปลากะพง 30\.0\n🏷️ ทดลองเอ #2 Turbo 30\.0/);
+  assert.match(f3, /2\. ร้านทดลองหนึ่ง \(2000\) · 16\.0\n🐟 ปลากะพง 12\.0 · นิล\/ทับทิม กระชัง 4\.0\n🏷️ ทดลองเอ #1 12\.0 · ทดลองบี #2 4\.0/);
+  assert.strictEqual(say('แบรนด์ F3 ลูกค้า'), f3);
+  const qr = bot.lineCalls.slice(-1)[0].body.messages.slice(-1)[0].quickReply.items.map((i) => i.action);
+  assert.strictEqual(qr[0].text, 'แบรนด์ บจก. ทดลองสอง/สนญ.');
+  assert.ok(qr.length <= 13 && qr.every((a) => a.label.length <= 20));
+  // ตามชนิดปลา / แบรนด์ (ใช้ได้แม้ไม่มีไฟล์ยอดขาย)
+  const nil = say('ลูกค้า ปลานิล');
+  assert.match(nil, /^👥 ลูกค้าซื้ออาหารปลานิล\n[\s\S]*1\. ฟาร์มสมมติกบ \[F4\] · 20\.0\n[\s\S]*2\. ร้านทดลองหนึ่ง \(2000\) \[F3\] · 4\.0/);
+  assert.doesNotMatch(nil, /ทดลองสอง/);
+  assert.match(say('ลูกค้า ทดลองเอ F3'), /^👥 ลูกค้าซื้อAlphaTest|^👥 ลูกค้าซื้อ AlphaTest/);
+  assert.match(say('แบรนด์ ลูกค้า กบ F3'), /ยังไม่มีลูกค้าที่ซื้อ|ไม่พบ/);
+  assert.match(say('แบรนด์ F3'), /แบรนด์ที่ขายใน F3/);
+  assert.strictEqual(bot.lineCalls.slice(-1)[0].body.messages[0].quickReply.items[0].action.text, 'แบรนด์ ลูกค้า F3');
+  // "ลูกค้า F3" เดิม และแชทปกติไม่เปลี่ยน
+  assert.match(say('ลูกค้า F3'), /ยังไม่มีข้อมูลยอดขาย/);
+  bot.sendFile('data (19).xlsx', zoneTable(390.18, 13582442.39), { groupId: 'Cmine' });
+  assert.strictEqual(say('ลูกค้า สนใจสูตรใหม่'), null);
+  assert.strictEqual(say('ลูกค้า ปลานิล สนใจ สูตรใหม่ มาก'), null);
 });
 
 test('จับคู่แบรนด์: ห้องสั่งการดูสินค้าที่ขาด เดาจากรหัสใกล้เคียง แล้วส่งบรรทัดนั้นกลับ = บันทึก', () => {

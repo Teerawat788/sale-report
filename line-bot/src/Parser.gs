@@ -127,7 +127,7 @@ function parseCommand_(text) {
   // "นัดพรุ่งนี้" / "ดูนัดสัปดาห์หน้า" / "นัดทั้งหมด" → นัดหมาย <ช่วง>
   t = t.replace(/^(?:ดู)?นัด(?:หมาย)?(วันนี้|พรุ่งนี้|สัปดาห์นี้|อาทิตย์นี้|สัปดาห์หน้า|อาทิตย์หน้า|ทั้งหมด|ย้อนหลัง)$/, 'นัดหมาย $1');
   // "แบรนด์F3" / "แบรนด์ปลานิล" (ไม่เว้นวรรค)
-  t = t.replace(/^แบรนด์(?=(?:f\s?\d|เขต|ปลา|กบ|ลูกปลา|นิล|ทับทิม|กะพง))/i, 'แบรนด์ ');
+  t = t.replace(/^แบรนด์(?=(?:f\s?\d|เขต|ปลา|กบ|ลูกปลา|ลูกค้า|นิล|ทับทิม|กะพง))/i, 'แบรนด์ ');
   let tokens = t.split(/\s+/);
   // รองรับ "งาน +", "นัด +", "ประจำ +"
   if (tokens.length > 1 && tokens[1] === '+' && ALIAS_TO_CMD[tokens[0] + '+']) {
@@ -143,7 +143,7 @@ function parseCommand_(text) {
   if ((cmd === 'morningoff' || cmd === 'morningon' || cmd === 'setmain') && args.length > 8) return null;
   if (cmd === 'monthclose' && args.length > 3) return null;
   if (cmd === 'saleshistory' && args.length > 1) return null;
-  if (cmd === 'brand' && args.length > 6) return null;
+  if (cmd === 'brand' && args.length > 8) return null;
   if ((cmd === 'holidays' || cmd === 'delholiday') && !args.every(function (a) { return /^[\d\/,]+$/.test(a); })) return null;
   if ((cmd === 'visits' || cmd === 'notvisited') && args.length > 4) return null;
   if (cmd === 'birthday' && args.length > 1) return null;

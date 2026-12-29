@@ -570,12 +570,15 @@ function runCommand_(p, ctx) {
     }
 
     case 'customer':
-      return formatCustomerSales_(getSalesSnapshot_(), p.argText);
+      return withBrandButton_(formatCustomerSales_(getSalesSnapshot_(), p.argText), p.argText);
 
     case 'salesday':
     case 'salesrank':
     case 'salescust':
     case 'salesprod': {
+      // "ลูกค้า ปลานิล" / "ลูกค้า โปรฟีด F3" = โหมดแบรนด์ (ใช้ยอดรายสินค้า ไม่ต้องมีไฟล์ยอดขาย)
+      const feed = p.cmd === 'salescust' && p.args.length && !/^f\d+$/.test(teamKey_(p.argText)) ? customersOfFeed_(p.argText, now) : null;
+      if (feed) return feed;
       const snap = getSalesSnapshot_();
       if (snap.source !== 'sheet') return NO_SHEET_SALES_TEXT;
       if (p.cmd === 'salesday') return formatLastDay_(snap);
@@ -824,6 +827,8 @@ const HELP_TEXT = [
   '• แบรนด์ — เขตไหนขายแบรนด์อะไร ให้ปลาชนิดไหน',
   '• แบรนด์ F3 · แบรนด์ ปลานิล · แบรนด์ F4 ปลานิล',
   '• พิมพ์ชื่อแบรนด์ (ไทย/อังกฤษ) — ขายให้ปลาอะไร เขตไหน รุ่นไหน',
+  '• แบรนด์ <ชื่อลูกค้า> — ลูกค้าซื้อแบรนด์อะไร เบอร์อะไร ให้ปลาชนิดไหน',
+  '• แบรนด์ ลูกค้า F3 — ทุกรายในเขต · ลูกค้า ปลานิล · ลูกค้า โปรฟีด F3',
   '  ดูเดือนก่อน ๆ ต่อท้ายเดือน เช่น แบรนด์ F3 พ.ย.',
   '',
   '💬 ถาม AI',
@@ -887,7 +892,7 @@ const ADMIN_HELP_TEXT = [
   '',
   '🏷️ แบรนด์อาหาร — ส่งไฟล์ Excel ในห้องนี้ (บอทแยกเองจากหัวตาราง)',
   '• ไฟล์จับคู่สินค้า (Material Code · Brand · Remark) — ส่งครั้งแรก / เมื่อมีสินค้าใหม่',
-  '• ไฟล์ยอดรายสินค้า (Date · Area_New · bill_type · mat · Ton · ฿) — ส่งเมื่ออยากอัปเดต',
+  '• ไฟล์ยอดรายสินค้า (Date · Area_New · Sold_to_Party · bill_type · mat · Ton · ฿) — ส่งเมื่ออยากอัปเดต',
   '• จับคู่แบรนด์ — สินค้าที่ยังไม่รู้แบรนด์/ชนิดปลา + วิธีแก้',
   '',
   '🎂 วันเกิดลูกค้า',
