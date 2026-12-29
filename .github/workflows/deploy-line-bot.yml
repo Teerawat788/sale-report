@@ -1,0 +1,76 @@
+# Deploy น้องขุนศึก ขึ้น Google Apps Script อัตโนมัติ
+# ทุกครั้งที่ push โค้ดบอท (line-bot/) → เทสต์ → build → อัปโหลด Code.gs → อัปเดต deployment เดิม (URL webhook ไม่เปลี่ยน)
+#
+# ตั้งครั้งเดียวที่ GitHub → Settings → Secrets and variables → Actions → New repository secret
+#   CLASPRC_JSON   เนื้อหาไฟล์ .clasprc.json (ได้จาก: npx @google/clasp@2.4.2 login)
+#   SCRIPT_ID      Apps Script → Project Settings → Script ID
+#   DEPLOYMENT_ID  Apps Script → Deploy → Manage deployments → Deployment ID (ของ Web app ที่ผูกกับ LINE)
+# ยังไม่ตั้ง secrets = ข้ามขั้น deploy (เทสต์อย่างเดียว)
+
+name: Deploy LINE bot
+
+on:
+  push:
+    branches: [claude/line-bot-sales-team-359ot3, main]
+    paths: ['line-bot/src/**', 'line-bot/build.js', 'line-bot/test/**', '.github/workflows/deploy-line-bot.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-line-bot
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: line-bot
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check secrets
+        id: cfg
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          if [ -n "$CLASPRC_JSON" ] && [ -n "$SCRIPT_ID" ] && [ -n "$DEPLOYMENT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ยังไม่ได้ตั้ง CLASPRC_JSON / SCRIPT_ID / DEPLOYMENT_ID — ข้ามการ deploy"
+          fi
+
+      - name: Push to Apps Script and update deployment
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          npm install -g @google/clasp@2.4.2 >/dev/null
+          work="$RUNNER_TEMP/gas"
+          mkdir -p "$work" && cd "$work"
+          printf '{"scriptId":"%s","rootDir":"."}' "$SCRIPT_ID" > .clasp.json
+          # ดึงโปรเจกต์เดิม เพื่อเก็บ appsscript.json (ตั้งค่า Web app / timezone) ไว้เหมือนเดิม
+          clasp pull >/dev/null
+          test -f appsscript.json
+          # โค้ดทั้งหมดอยู่ใน Code.gs ไฟล์เดียว: ลบไฟล์สคริปต์เก่า แล้ววางไฟล์ที่ build ใหม่
+          find . -maxdepth 1 \( -name '*.js' -o -name '*.gs' \) -delete
+          cp "$GITHUB_WORKSPACE/line-bot/dist/Code.gs" Code.js
+          clasp push --force
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "auto ${GITHUB_SHA::7}"
+          rm -f "$HOME/.clasprc.json"

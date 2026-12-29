@@ -144,6 +144,20 @@ F1 … F5                  การ์ดรายเขต + ตาราง�
 
 > แก้โค้ดแล้วต้อง **Deploy → Manage deployments → ✏️ → Version: New version** เพื่อให้ URL เดิมใช้โค้ดใหม่
 
+### 4) (ไม่บังคับ) Deploy อัตโนมัติจาก GitHub
+`.github/workflows/deploy-line-bot.yml` — push โค้ดบอทแล้ว GitHub เทสต์ → build → อัปโหลด Code.gs → อัปเดต deployment เดิม (URL webhook ไม่เปลี่ยน · `appsscript.json` เดิมไม่ถูกแก้)
+
+ตั้งครั้งเดียว (ใช้คอมพิวเตอร์):
+1. เปิด Apps Script API: <https://script.google.com/home/usersettings> → **Google Apps Script API: On**
+2. ติดตั้ง Node.js แล้วรัน `npx @google/clasp@2.4.2 login` → ล็อกอิน Google บัญชีเจ้าของสคริปต์ → ได้ไฟล์ `.clasprc.json` ในโฟลเดอร์ผู้ใช้ (Windows: `C:\Users\<ชื่อ>\.clasprc.json`)
+3. GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret** ใส่ 3 ค่า:
+   - `CLASPRC_JSON` = เนื้อหาไฟล์ `.clasprc.json` ทั้งไฟล์
+   - `SCRIPT_ID` = Apps Script → ⚙️ Project Settings → Script ID
+   - `DEPLOYMENT_ID` = Deploy → Manage deployments → Deployment ID ของ Web app ที่ผูกกับ LINE
+4. GitHub → **Actions → Deploy LINE bot → Run workflow** เพื่อลองครั้งแรก
+
+> `.clasprc.json` คือสิทธิ์เข้าบัญชี Google ของคุณ — ใส่ใน GitHub Secrets เท่านั้น ห้ามส่งในแชท/LINE · ยกเลิกสิทธิ์ได้ที่ <https://myaccount.google.com/permissions>
+
 ## ⚠️ เรื่องโควตาข้อความของ LINE OA
 
 - **การตอบคำสั่ง (reply) ไม่เสียโควตา** — ใช้ได้ไม่จำกัด
