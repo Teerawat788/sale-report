@@ -8,7 +8,7 @@ const { checkFlexMessage } = require('./flexcheck');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDER = ['Config', 'Util', 'Parser', 'Line', 'Flex', 'Store', 'Tasks', 'Weekly',
-  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Notes', 'Groups', 'Orders', 'Schedule', 'Main'];
+  'Calendar', 'Sales', 'SalesData', 'Cards', 'Ai', 'Birthdays', 'Reminders', 'Visits', 'Prices', 'Notes', 'Groups', 'Orders', 'Brands', 'Schedule', 'Main'];
 
 function makeSheet(name) {
   const data = [];
@@ -94,6 +94,7 @@ const folderObj = () => ctx.DriveApp._folder();
     getLastUpdated: () => f.updated,
     getBlob: () => ({ getDataAsString: () => f.content }),
     setTrashed() { f.trashed = true; },
+    setName(n) { f.name = n; },
   });
 
   const calendar = {

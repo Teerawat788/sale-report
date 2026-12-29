@@ -103,6 +103,10 @@ function handleMessage_(ev, source, registered, note) {
       return;
     }
     const r = importLineFile_(ev.message.id, ev.message.fileName);
+    if (r && r.brand) {
+      lineReply_(ev.replyToken, [r.message].concat(brandAfterImport_()).slice(0, 5));
+      return;
+    }
     if (r && r.price) {
       lineReply_(ev.replyToken, [r.message].concat(priceBoardMessages_(now_())).slice(0, 5));
       return;
@@ -590,12 +594,19 @@ function runCommand_(p, ctx) {
       return formatTopBy_(snap, 'product', '📦 สินค้าท็อป', 10);
     }
 
+    case 'brand':
+      return brandCommand_(p.argText, now);
+
+    case 'mapbrand':
+      return mapBrandCommand_(ctx, p.argText);
+
     case 'importsales': {
       if (!adminAllowed_(ctx)) return null;
       const asOf = p.args[0] ? parseDateToken_(p.args[0], now) : null;
       if (asOf && asOf > startOfDay_(now)) return 'วันที่ของข้อมูลต้องไม่เกินวันนี้นะคะ';
       const r = importSalesFromDrive_(true, asOf);
       if (r.skipped) return 'ℹ️ ' + r.message;
+      if (r.brand) return [r.message].concat(brandAfterImport_()).slice(0, 5);
       const snap = getSalesSnapshot_();
       const out = [r.message].concat(salesMessages_(snap, null));
       const ai = aiSalesComment_(snap);
@@ -776,6 +787,7 @@ function lookupCommand_(text) {
   if (exact.length === 1) return { cmd: 'customer', args: [exact[0]], argText: exact[0] };
   const person = findSalesName_(salesIndex_(), t);
   if (person) return { cmd: 'sales', args: [person], argText: person };
+  if (isBrandName_(t)) return { cmd: 'brand', args: [t], argText: t };
   const found = findCustomers_(names, t, false);
   if (found.length === 1) return { cmd: 'customer', args: [found[0]], argText: found[0] };
   if (found.length) return null;
@@ -806,6 +818,12 @@ const HELP_TEXT = [
   '  (ปิดเดือน ต.ค. · ปิดเดือน F3)',
   '• ยอดขาย ย้อนหลัง — ทุกเดือนที่เก็บไว้',
   '  (ยอดขาย ต.ค. · ยอดขาย 15/11 · ยอดขาย ต.ค. F3)',
+  '',
+  '🏷️ แบรนด์อาหาร × ชนิดปลา',
+  '• แบรนด์ — เขตไหนขายแบรนด์อะไร ให้ปลาชนิดไหน',
+  '• แบรนด์ F3 · แบรนด์ ปลานิล · แบรนด์ F4 ปลานิล',
+  '• พิมพ์ชื่อแบรนด์ (ไทย/อังกฤษ) — ขายให้ปลาอะไร เขตไหน รุ่นไหน',
+  '  ดูเดือนก่อน ๆ ต่อท้ายเดือน เช่น แบรนด์ F3 พ.ย.',
   '',
   '💬 ถาม AI',
   '• แท็ก @น้องขุนศึก แล้วพิมพ์คำถาม',
@@ -867,6 +885,11 @@ const ADMIN_HELP_TEXT = HELP_TEXT + '\n' + [
   '📤 ส่งไฟล์ Excel ยอดขายในห้องนี้',
   '• อัปเดตยอด 23/11 — แก้วันที่ของไฟล์ล่าสุด',
   '• สรุปเช้า — ดูตัวอย่างข้อความเช้า',
+  '',
+  '🏷️ แบรนด์อาหาร — ส่งไฟล์ Excel ในห้องนี้ (บอทแยกเองจากหัวตาราง)',
+  '• ไฟล์จับคู่สินค้า (Material Code · Brand · Remark) — ส่งครั้งแรก / เมื่อมีสินค้าใหม่',
+  '• ไฟล์ยอดรายสินค้า (Date · Area_New · bill_type · mat · Ton · ฿) — ส่งเมื่ออยากอัปเดต',
+  '• จับคู่แบรนด์ — สินค้าที่ยังไม่รู้แบรนด์/ชนิดปลา + วิธีแก้',
   '',
   '🎂 วันเกิดลูกค้า',
   '• เพิ่มวันเกิด F3 ร้านกุ้งทอง 5/12 คุณมะลิ 0812345678',

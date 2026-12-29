@@ -459,14 +459,15 @@ function readDriveTables_(file) {
 }
 
 /** นำเข้าไฟล์ล่าสุดในโฟลเดอร์ IMPORT_FOLDER_ID (ข้ามถ้าไฟล์เดิมเคยนำเข้าแล้ว เว้นแต่ force) */
-function importSalesFromDrive_(force, asOfOverride) {
+function importSalesFromDrive_(force, asOfOverride, skipIds) {
   const folderId = prop_('IMPORT_FOLDER_ID', '');
   if (!folderId) return { skipped: true, message: 'ยังไม่ได้ตั้ง IMPORT_FOLDER_ID (โฟลเดอร์ Google Drive ที่วางไฟล์จาก Power BI)' };
   const it = DriveApp.getFolderById(folderId).getFiles();
   let latest = null;
   while (it.hasNext()) {
     const f = it.next();
-    if (/^_import_tmp_/.test(f.getName())) continue;
+    if (/^_import_tmp_/.test(f.getName()) || f.getName().indexOf(BRAND_FILE_PREFIX) === 0) continue;
+    if (skipIds && skipIds.indexOf(f.getId()) >= 0) continue;
     if (!latest || f.getLastUpdated() > latest.getLastUpdated()) latest = f;
   }
   if (!latest) return { skipped: true, message: 'ยังไม่มีไฟล์ในโฟลเดอร์นำเข้าค่ะ' };
@@ -474,8 +475,19 @@ function importSalesFromDrive_(force, asOfOverride) {
   if (!force && prop_('LAST_IMPORT_KEY', '') === key) {
     return { skipped: true, message: 'ไฟล์ล่าสุด (' + latest.getName() + ') นำเข้าไปแล้วค่ะ' };
   }
-  return importDriveFile_(latest, asOfOverride);
+  // ไฟล์แบรนด์ที่วางในโฟลเดอร์ → เข้าโหมดแบรนด์ เติมคำนำหน้าชื่อไว้ แล้วไปหาไฟล์ยอดขายต่อ
+  const tables = readDriveTables_(latest);
+  const brand = findBrandTables_(tables);
+  if (brand) {
+    const msg = importBrandTables_(brand, latest.getName(), asOfFromFileName_(latest.getName(), latest.getLastUpdated()));
+    latest.setName(BRAND_FILE_PREFIX + latest.getName());
+    const next = importSalesFromDrive_(force, asOfOverride, (skipIds || []).concat(latest.getId()));
+    return next.skipped ? { brand: true, message: msg } : Object.assign(next, { message: msg + '\n\n' + next.message });
+  }
+  return importDriveFile_(latest, asOfOverride, tables[0]);
 }
+
+const BRAND_FILE_PREFIX = '_แบรนด์_';
 
 function importDriveFile_(file, asOfOverride, table) {
   const asOf = asOfOverride || asOfFromFileName_(file.getName(), file.getLastUpdated());
@@ -513,6 +525,13 @@ function importLineFile_(messageId, fileName) {
     file.setTrashed(true); // ไม่ให้ตัวนำเข้ายอดขายรายชั่วโมงหยิบไปอ่านเป็นไฟล์ยอด
     return msg ? { price: true, message: msg } : null;
   }
+  // ไฟล์จับคู่สินค้า / ยอดรายสินค้า → โหมดแบรนด์ (Brands.gs) ไม่ปนกับยอดขาย
+  const brand = tables && findBrandTables_(tables);
+  if (brand) {
+    const msg = importBrandTables_(brand, fileName, asOfFromFileName_(fileName, now_()));
+    file.setTrashed(true);
+    return { brand: true, message: msg };
+  }
   try {
     return importDriveFile_(file, null, tables && tables[0]);
   } catch (e) {
@@ -535,7 +554,7 @@ function importSalesQuietly_(report) {
     const r = importSalesFromDrive_(false);
     if (!r.skipped) {
       console.log(r.message);
-      if (report) autoReportSales_();
+      if (report && !r.brand) autoReportSales_();
     }
   } catch (e) {
     console.error('นำเข้ายอดไม่สำเร็จ: ' + (e && e.message || e));
